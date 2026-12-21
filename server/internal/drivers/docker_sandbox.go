@@ -5,6 +5,7 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"io/fs"
 	"log"
 	"os"
 	"path/filepath"
@@ -452,57 +453,54 @@ type SandboxWorkspaceFile struct {
 const maxWorkspaceListFiles = 200
 
 // ListWorkspaceFiles safely enumerates regular files inside a session's workspace (depth <= 3, skipping symlinks/dotfiles).
-func (d *DockerSandbox) ListWorkspaceFiles(ctx context.Context, sessionID string) ([]SandboxWorkspaceFile, int64, error) {
-	ws := d.WorkspaceDir(sessionID)
-	if _, err := os.Stat(ws); err != nil {
-		if os.IsNotExist(err) {
-			return []SandboxWorkspaceFile{}, 0, nil
-		}
-		return nil, 0, err
+func (d *DockerSandbox) ListWorkspaceFiles(ctx context.Context, sessionID string) ([]SandboxWorkspaceFile, int, int64, error) {
+	if ctx != nil && ctx.Err() != nil {
+		return nil, 0, 0, ctx.Err()
 	}
+	root, err := d.openWorkspaceRoot(sessionID, false)
+	if err != nil {
+		if os.IsNotExist(err) {
+			return []SandboxWorkspaceFile{}, 0, 0, nil
+		}
+		return nil, 0, 0, err
+	}
+	defer root.Close()
 
 	files := make([]SandboxWorkspaceFile, 0, 16)
+	totalCount := 0
 	var totalBytes int64
-	_ = filepath.WalkDir(ws, func(path string, entry os.DirEntry, walkErr error) error {
+	err = fs.WalkDir(root.FS(), ".", func(rel string, entry fs.DirEntry, walkErr error) error {
 		if walkErr != nil {
-			return nil
+			return walkErr
 		}
 		if ctx != nil && ctx.Err() != nil {
 			return ctx.Err()
 		}
-		if path == ws {
+		if rel == "." {
 			return nil
 		}
 		name := entry.Name()
 		if strings.HasPrefix(name, ".") {
 			if entry.IsDir() {
-				return filepath.SkipDir
+				return fs.SkipDir
 			}
 			return nil
 		}
-		if entry.Type()&os.ModeSymlink != 0 {
-			if entry.IsDir() {
-				return filepath.SkipDir
-			}
-			return nil
-		}
-		rel, err := filepath.Rel(ws, path)
-		if err != nil {
-			return nil
-		}
-		rel = filepath.ToSlash(rel)
 		depth := strings.Count(rel, "/")
 		if entry.IsDir() {
 			if depth >= 3 {
-				return filepath.SkipDir
+				return fs.SkipDir
 			}
 			return nil
 		}
-		if depth > 3 {
+		if depth > 3 || !entry.Type().IsRegular() {
 			return nil
 		}
-		info, err := entry.Info()
-		if err != nil || !info.Mode().IsRegular() {
+		info, err := root.Lstat(rel)
+		if err != nil {
+			return err
+		}
+		if !info.Mode().IsRegular() {
 			return nil
 		}
 		group := "workspace"
@@ -511,47 +509,76 @@ func (d *DockerSandbox) ListWorkspaceFiles(ctx context.Context, sessionID string
 		} else if strings.HasPrefix(rel, "outputs/") {
 			group = "outputs"
 		}
+		totalCount++
 		totalBytes += info.Size()
-		if len(files) < maxWorkspaceListFiles {
-			files = append(files, SandboxWorkspaceFile{
-				Path:       rel,
-				Name:       name,
-				Group:      group,
-				SizeBytes:  info.Size(),
-				ModifiedAt: info.ModTime().UTC(),
-			})
+		file := SandboxWorkspaceFile{
+			Path: rel, Name: name, Group: group, SizeBytes: info.Size(), ModifiedAt: info.ModTime().UTC(),
+		}
+		// Retain the most recent bounded preview, not the first filenames
+		// encountered in lexical traversal order.
+		i := sort.Search(len(files), func(i int) bool {
+			return file.ModifiedAt.After(files[i].ModifiedAt) ||
+				(file.ModifiedAt.Equal(files[i].ModifiedAt) && file.Path < files[i].Path)
+		})
+		if i < maxWorkspaceListFiles {
+			if len(files) < maxWorkspaceListFiles {
+				files = append(files, SandboxWorkspaceFile{})
+			}
+			copy(files[i+1:], files[i:])
+			files[i] = file
 		}
 		return nil
 	})
-
-	sort.Slice(files, func(i, j int) bool {
-		if !files[i].ModifiedAt.Equal(files[j].ModifiedAt) {
-			return files[i].ModifiedAt.After(files[j].ModifiedAt)
-		}
-		return files[i].Path < files[j].Path
-	})
-	return files, totalBytes, nil
+	if err != nil {
+		return nil, 0, 0, err
+	}
+	return files, totalCount, totalBytes, nil
 }
 
-// CleanWorkspaceDir removes all temporary/uploaded/output files inside a session's workspace directory safely.
+// CleanWorkspaceDir removes the contents of a workspace while retaining the
+// directory mounted in an existing sandbox container.
 func (d *DockerSandbox) CleanWorkspaceDir(ctx context.Context, sessionID string) (int, int64, error) {
-	ws := d.WorkspaceDir(sessionID)
-	cleanRoot := filepath.Clean(d.workspaceRoot)
-	cleanWS := filepath.Clean(ws)
-	if cleanWS == cleanRoot || !strings.HasPrefix(cleanWS, cleanRoot+string(filepath.Separator)) {
-		return 0, 0, fmt.Errorf("refusing to clean unsafe workspace path")
+	if err := ctx.Err(); err != nil {
+		return 0, 0, err
 	}
-	if _, err := os.Stat(cleanWS); err != nil {
+	root, err := d.openWorkspaceRoot(sessionID, false)
+	if err != nil {
 		if os.IsNotExist(err) {
 			return 0, 0, nil
 		}
 		return 0, 0, err
 	}
-	files, totalBytes, _ := d.ListWorkspaceFiles(ctx, sessionID)
-	if err := os.RemoveAll(cleanWS); err != nil {
+	defer root.Close()
+
+	count := 0
+	var totalBytes int64
+	err = fs.WalkDir(root.FS(), ".", func(rel string, entry fs.DirEntry, walkErr error) error {
+		if walkErr != nil {
+			return walkErr
+		}
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		if !entry.Type().IsRegular() {
+			return nil
+		}
+		info, err := root.Lstat(rel)
+		if err != nil {
+			return err
+		}
+		if info.Mode().IsRegular() {
+			count++
+			totalBytes += info.Size()
+		}
+		return nil
+	})
+	if err != nil {
 		return 0, 0, err
 	}
-	return len(files), totalBytes, nil
+	if err := cleanSandboxDirectory(ctx, root, true); err != nil {
+		return 0, 0, err
+	}
+	return count, totalBytes, nil
 }
 
 func (d *DockerSandbox) Destroy(ctx context.Context, runtimeID string) error {

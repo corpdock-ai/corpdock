@@ -15,7 +15,7 @@ import (
 )
 
 type sandboxWorkspaceInspector interface {
-	ListWorkspaceFiles(ctx context.Context, sessionID string) ([]drivers.SandboxWorkspaceFile, int64, error)
+	ListWorkspaceFiles(ctx context.Context, sessionID string) ([]drivers.SandboxWorkspaceFile, int, int64, error)
 	CleanWorkspaceDir(ctx context.Context, sessionID string) (int, int64, error)
 }
 
@@ -50,7 +50,7 @@ func (s *Server) handleListSessionSandboxFiles(w http.ResponseWriter, r *http.Re
 		})
 		return
 	}
-	files, totalBytes, err := inspector.ListWorkspaceFiles(r.Context(), sessionID)
+	files, totalCount, totalBytes, err := inspector.ListWorkspaceFiles(r.Context(), sessionID)
 	if err != nil {
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
 		return
@@ -61,7 +61,7 @@ func (s *Server) handleListSessionSandboxFiles(w http.ResponseWriter, r *http.Re
 	writeJSON(w, http.StatusOK, map[string]any{
 		"session_id":     sessionID,
 		"files":          files,
-		"total_count":    len(files),
+		"total_count":    totalCount,
 		"total_bytes":    totalBytes,
 		"sandbox_driver": s.registry.Sandbox.Name(),
 	})
@@ -119,6 +119,10 @@ func (s *Server) handleCleanSessionSandboxFiles(w http.ResponseWriter, r *http.R
 	}
 	if !s.canAccessExistingSession(r.Context(), sessionID) {
 		writeJSON(w, http.StatusForbidden, map[string]string{"error": "无权清理该会话的沙箱文件"})
+		return
+	}
+	if s.runHub != nil && s.runHub.Status(sessionID).Running {
+		writeJSON(w, http.StatusConflict, map[string]string{"error": "会话正在运行，请结束当前任务后再清理沙箱文件"})
 		return
 	}
 	if s.registry == nil || s.registry.Sandbox == nil {

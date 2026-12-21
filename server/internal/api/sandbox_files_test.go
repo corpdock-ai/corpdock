@@ -47,7 +47,7 @@ func (m *mockInspectableSandbox) ListOutputs(ctx context.Context, runtimeID stri
 	return nil, nil
 }
 func (m *mockInspectableSandbox) Destroy(ctx context.Context, runtimeID string) error { return nil }
-func (m *mockInspectableSandbox) ListWorkspaceFiles(ctx context.Context, sessionID string) ([]drivers.SandboxWorkspaceFile, int64, error) {
+func (m *mockInspectableSandbox) ListWorkspaceFiles(ctx context.Context, sessionID string) ([]drivers.SandboxWorkspaceFile, int, int64, error) {
 	out := make([]drivers.SandboxWorkspaceFile, 0, len(m.files))
 	var total int64
 	for p, b := range m.files {
@@ -66,7 +66,7 @@ func (m *mockInspectableSandbox) ListWorkspaceFiles(ctx context.Context, session
 		})
 		total += int64(len(b))
 	}
-	return out, total, nil
+	return out, len(out), total, nil
 }
 func (m *mockInspectableSandbox) CleanWorkspaceDir(ctx context.Context, sessionID string) (int, int64, error) {
 	n := len(m.files)
@@ -200,4 +200,23 @@ func TestSandboxDownloadAbortsBrokenTransfer(t *testing.T) {
 		}
 	}()
 	srv.handleDownloadSessionSandboxFile(httptest.NewRecorder(), req)
+}
+
+func TestCleanSandboxRefusesRunningSession(t *testing.T) {
+	sb := &mockInspectableSandbox{files: map[string][]byte{"outputs/report.txt": []byte("running output")}}
+	hub := drivers.NewRunHub()
+	events := make(chan core.AgentEvent)
+	defer close(events)
+	hub.Start("sess-running", func() {}, events)
+	srv := &Server{registry: &core.Registry{Sandbox: sb}, runHub: hub}
+	req := httptest.NewRequest(http.MethodDelete, "/api/v1/sessions/sess-running/sandbox/files", nil)
+	req.SetPathValue("id", "sess-running")
+	req = req.WithContext(context.WithValue(req.Context(), principalCtxKey{}, RequestPrincipal{
+		UserID: "user-admin", Role: "super_admin",
+	}))
+	rec := httptest.NewRecorder()
+	srv.handleCleanSessionSandboxFiles(rec, req)
+	if rec.Code != http.StatusConflict || sb.cleaned {
+		t.Fatalf("running session was cleared: status=%d cleaned=%t", rec.Code, sb.cleaned)
+	}
 }

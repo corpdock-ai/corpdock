@@ -2,6 +2,7 @@ package drivers
 
 import (
 	"context"
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
@@ -209,8 +210,8 @@ func TestDockerSandboxListAndCleanWorkspaceFiles(t *testing.T) {
 	sessID := "sess-list-clean"
 
 	// Non-existent workspace returns empty cleanly
-	files, bytes, err := sb.ListWorkspaceFiles(ctx, sessID)
-	if err != nil || len(files) != 0 || bytes != 0 {
+	files, count, bytes, err := sb.ListWorkspaceFiles(ctx, sessID)
+	if err != nil || len(files) != 0 || count != 0 || bytes != 0 {
 		t.Fatalf("empty ListWorkspaceFiles = (%v, %d, %v)", files, bytes, err)
 	}
 
@@ -224,11 +225,11 @@ func TestDockerSandboxListAndCleanWorkspaceFiles(t *testing.T) {
 	_ = os.WriteFile(filepath.Join(ws, ".hidden", "secret.txt"), []byte("skip-me"), 0o644)
 	_ = os.Symlink("/etc/hosts", filepath.Join(ws, "outputs", "symlink.txt"))
 
-	files, bytes, err = sb.ListWorkspaceFiles(ctx, sessID)
+	files, count, bytes, err = sb.ListWorkspaceFiles(ctx, sessID)
 	if err != nil {
 		t.Fatalf("ListWorkspaceFiles err: %v", err)
 	}
-	if len(files) != 3 {
+	if len(files) != 3 || count != 3 {
 		t.Fatalf("expected 3 regular non-hidden files, got %d: %+v", len(files), files)
 	}
 	if bytes != int64(len("a,b\n1,2\n")+len("pngbytes")+len("print(1)\n")) {
@@ -243,11 +244,11 @@ func TestDockerSandboxListAndCleanWorkspaceFiles(t *testing.T) {
 	}
 
 	removed, freed, err := sb.CleanWorkspaceDir(ctx, sessID)
-	if err != nil || removed != 3 || freed != bytes {
-		t.Fatalf("CleanWorkspaceDir = (%d, %d, %v), want (3, %d, nil)", removed, freed, err, bytes)
+	if err != nil || removed != 4 || freed != bytes+int64(len("skip-me")) {
+		t.Fatalf("CleanWorkspaceDir = (%d, %d, %v), want (4, %d, nil)", removed, freed, err, bytes+int64(len("skip-me")))
 	}
-	after, afterBytes, err := sb.ListWorkspaceFiles(ctx, sessID)
-	if err != nil || len(after) != 0 || afterBytes != 0 {
+	after, afterCount, afterBytes, err := sb.ListWorkspaceFiles(ctx, sessID)
+	if err != nil || len(after) != 0 || afterCount != 0 || afterBytes != 0 {
 		t.Fatalf("post-clean ListWorkspaceFiles = (%v, %d, %v)", after, afterBytes, err)
 	}
 }
@@ -347,5 +348,86 @@ func TestSandboxDownloadRejectsDirectory(t *testing.T) {
 	if err == nil {
 		rc.Close()
 		t.Fatal("download opened a directory as a regular file")
+	}
+}
+
+func TestCleanWorkspacePreservesBindMountAndCountsAllFiles(t *testing.T) {
+	sb := &DockerSandbox{workspaceRoot: t.TempDir(), lastActiveAt: make(map[string]time.Time)}
+	sessionID := "sess-clean-mount"
+	ws, err := sb.ensureWorkspace(sessionID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rootBefore, err := os.Stat(ws)
+	if err != nil {
+		t.Fatal(err)
+	}
+	outputBefore, err := os.Stat(filepath.Join(ws, "outputs"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i := 0; i < maxWorkspaceListFiles+5; i++ {
+		name := filepath.Join(ws, "outputs", fmt.Sprintf("file-%03d.txt", i))
+		if err := os.WriteFile(name, []byte("x"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	deep := filepath.Join(ws, ".hidden", "one", "two", "three", "four")
+	if err := os.MkdirAll(deep, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(deep, "data.txt"), []byte("deep"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	removed, freed, err := sb.CleanWorkspaceDir(context.Background(), sessionID)
+	if err != nil || removed != maxWorkspaceListFiles+6 || freed != int64(maxWorkspaceListFiles+9) {
+		t.Errorf("cleanup = %d files, %d bytes, %v", removed, freed, err)
+	}
+	rootAfter, err := os.Stat(ws)
+	if err != nil || !os.SameFile(rootBefore, rootAfter) {
+		t.Fatal("workspace bind-mount root was replaced or removed")
+	}
+	outputAfter, err := os.Stat(filepath.Join(ws, "outputs"))
+	if err != nil || !os.SameFile(outputBefore, outputAfter) {
+		t.Fatal("reserved outputs directory was replaced or removed")
+	}
+}
+
+func TestListWorkspaceFilesHonorsCanceledContext(t *testing.T) {
+	sb := &DockerSandbox{workspaceRoot: t.TempDir(), lastActiveAt: make(map[string]time.Time)}
+	if _, err := sb.ensureWorkspace("sess-cancel"); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if _, _, _, err := sb.ListWorkspaceFiles(ctx, "sess-cancel"); err == nil {
+		t.Fatal("canceled workspace scan returned success")
+	}
+}
+
+func TestWorkspaceListingReportsTotalAndKeepsNewestFiles(t *testing.T) {
+	sb := &DockerSandbox{workspaceRoot: t.TempDir(), lastActiveAt: make(map[string]time.Time)}
+	ws, err := sb.ensureWorkspace("sess-recent")
+	if err != nil {
+		t.Fatal(err)
+	}
+	start := time.Now().Add(-time.Hour)
+	for i := 0; i < maxWorkspaceListFiles+5; i++ {
+		name := filepath.Join(ws, "outputs", fmt.Sprintf("file-%03d.txt", i))
+		if err := os.WriteFile(name, []byte("x"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		updated := start.Add(time.Duration(i) * time.Second)
+		if err := os.Chtimes(name, updated, updated); err != nil {
+			t.Fatal(err)
+		}
+	}
+	files, count, bytes, err := sb.ListWorkspaceFiles(context.Background(), "sess-recent")
+	if err != nil || len(files) != maxWorkspaceListFiles || count != maxWorkspaceListFiles+5 ||
+		bytes != int64(maxWorkspaceListFiles+5) {
+		t.Fatalf("listing: items=%d, total=%d, bytes=%d, err=%v", len(files), count, bytes, err)
+	}
+	if files[0].Name != "file-204.txt" || files[len(files)-1].Name != "file-005.txt" {
+		t.Fatalf("expected newest files, got %s through %s", files[0].Name, files[len(files)-1].Name)
 	}
 }

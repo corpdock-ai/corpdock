@@ -167,3 +167,34 @@ func sandboxOutputNames(root *os.Root) ([]string, error) {
 	}
 	return names, nil
 }
+
+// cleanSandboxDirectory keeps the root and the standard workspace
+// subdirectories mounted and usable while clearing their contents.
+func cleanSandboxDirectory(ctx context.Context, root *os.Root, keepStandardDirs bool) error {
+	entries, err := fs.ReadDir(root.FS(), ".")
+	if err != nil {
+		return err
+	}
+	for _, entry := range entries {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		name := entry.Name()
+		if keepStandardDirs && entry.IsDir() && (name == "uploads" || name == "outputs" || name == "knowledge") {
+			dir, err := openSandboxDirectory(root, name)
+			if err != nil {
+				return err
+			}
+			err = cleanSandboxDirectory(ctx, dir, false)
+			dir.Close()
+			if err != nil {
+				return err
+			}
+			continue
+		}
+		if err := root.RemoveAll(name); err != nil {
+			return err
+		}
+	}
+	return nil
+}
