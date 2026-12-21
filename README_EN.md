@@ -20,13 +20,12 @@
   <a href="https://react.dev"><img alt="React" src="https://img.shields.io/badge/React-19%20%2B%20AntD%20v6-61DAFB?style=flat-square&labelColor=18181b&logo=react&logoColor=white"></a>
   <a href="https://www.postgresql.org"><img alt="PostgreSQL" src="https://img.shields.io/badge/PostgreSQL-17%20%2B%20pgvector-336791?style=flat-square&labelColor=18181b&logo=postgresql&logoColor=white"></a>
   <a href="#quick-start"><img alt="Footprint" src="https://img.shields.io/badge/6--container%20idle-730%20MiB-0d9468?style=flat-square&labelColor=18181b"></a>
-  <a href="#verified-rag--agent-benchmarks-40-built-in-suites--7900-evaluated-cases"><img alt="PDF E2E" src="https://img.shields.io/badge/14%20Complex%20PDF%20E2E-95.3%25%20(10%2F14%20100%25)-0d9468?style=flat-square&labelColor=18181b"></a>
-  <a href="#verified-rag--agent-benchmarks-40-built-in-suites--7900-evaluated-cases"><img alt="Benchmarks" src="https://img.shields.io/badge/Benchmarks-40%20Suites%20%C2%B7%202641%20Cases-0d9468?style=flat-square&labelColor=18181b"></a>
+  <a href="#public-benchmarks"><img alt="Benchmarks" src="https://img.shields.io/badge/Benchmarks-40%20Suites%20%C2%B7%202641%20Cases-0d9468?style=flat-square&labelColor=18181b"></a>
 </p>
 
 > **Stop pasting company secrets into personal ChatGPT / Codex accounts — and stop overpaying \$15k+/year for locked-in cloud enterprise AI seats.**
 >
-> **One modest 2–4 vCPU / 4–8 GB server + `docker compose up -d`** gives your team (<100 seats) a private enterprise AI Agent workbench in 3 minutes: **Feishu (Lark) + DingTalk + WeCom unified**, **Built-in RBAC MCP Server (`/api/v1/mcp`)**, **95.3% full E2E across 14 complex multimodal PDF suites (10/14 at 100%)**, **79% real-world KV-cache hit rate**, **10 pluggable Go interfaces**, and **100% on-premise data & secrets**.
+> **One modest 2–4 vCPU / 4–8 GB server + `docker compose up -d`** gives your team (<100 seats) a private enterprise AI Agent workbench in 3 minutes: **Feishu (Lark) + DingTalk + WeCom unified**, **Built-in RBAC MCP Server (`/api/v1/mcp`)**, **question answering over complex PDFs**, **79% real-world KV-cache hit rate**, **10 pluggable Go interfaces**, and **100% on-premise data & secrets**.
 
 ---
 
@@ -45,36 +44,22 @@
 
 ---
 
-## Verified RAG & Agent Benchmarks (40 Built-in Suites · 7,900 Evaluated Cases)
+## Public benchmarks
 
-> **100% real-stack, database-persisted benchmarks** executed end-to-end on the live 6-container Docker stack (`PG17 pgvector` + `BAAI/bge-m3` + `BAAI/bge-reranker-v2-m3` + live Eino Agent streaming), reproducible in one command via [`benchmarks/runner.py`](./benchmarks/runner.py).
+Select a benchmark to visit its original project or a case count to see the documents, questions and reference answers used by CorpDock.
 
-| Benchmark Dimension | Verified Score | Real-World Workload & Baseline Context |
-| --- | --- | --- |
-| **14/14 Complex Multimodal PDF E2E** | **95.3% (205 / 215) · 10/14 at 100.0%** | SEC 10-K (4,192 chunks), 82.7MB/560-img mega PDF, 196p formula book, 112p pure-image PPT |
-| **XL-Scale Retrieval & Haystack** | **9/9 XL Suites Recall@5 = 100.0%** | 500-doc haystack E2E **100%** · 300-doc bilingual E2E **100%** · ConvFinQA **200/200 (MRR 99.4%)** |
-| **Academic & Adversarial Stress** | **SciFact 91.5% · Adversarial 100%** | SciFact beats standard open-source RAG baselines (72%–82%) by **+9.5–19.5 pp** |
-| **Concurrency, Security & Fusion** | **37.6 QPS · 246/246 Soak · 0 Leaks** | 500 docs ingested in 7.64s (65.5 docs/s) · Dept IDOR **17/17 PASS** · RAG+MCP+Web 3-Way **4/4** |
+| Benchmark | Task | Passed / total | QA pass rate |
+| --- | --- | ---: | ---: |
+| [CMRC 2018](https://github.com/ymcui/cmrc2018) | Chinese reading comprehension | [235/248](./benchmarks/datasets/cmrc2018_zh_xl.json) | **94.8%** |
+| [HotpotQA](https://hotpotqa.github.io/) | Multi-hop question answering | [192/200](./benchmarks/datasets/hotpotqa_multihop_xl.json) | **96.0%** |
+| [2WikiMultiHopQA](https://github.com/Alab-NII/2wikimultihop) | Cross-document comparisons | [175/200](./benchmarks/datasets/twowiki_multihop_xl.json) | **87.5%** |
+| [SQuAD 2.0](https://rajpurkar.github.io/SQuAD-explorer/) | Answerable and unanswerable questions | [218/250](./benchmarks/datasets/squad_v2_refusal_xl.json) | **87.2%** |
+| [PubMedQA](https://pubmedqa.github.io/) | Biomedical literature QA | [172/200](./benchmarks/datasets/pubmedqa_bio_xl.json) | **86.0%** |
+| [ConvFinQA](https://github.com/czyssrs/ConvFinQA) | Numerical reasoning over financial reports | [131/200](./benchmarks/datasets/convfinqa_xl.json) | **65.5%** |
 
-### Multimodal Complex PDF Full-Pipeline E2E Highlights
+These end-to-end QA results come from a development build of CorpDock using selected samples and the project's v4 scoring rules. Official leaderboard metrics differ. The runs used `deepseek-v4.1-flash`, `BAAI/bge-m3` and `BAAI/bge-reranker-v2-m3`.
 
-| Public Complex PDF Suite | Document Scale | Full Agent E2E PASS | Recall@5 | Avg Latency |
-| --- | --- | --- | --- | --- |
-| `complex_pdf_financebench_10k` | SEC Form 10-K (9.4 MB / **4,192 chunks**) | **100.0% (14/14)** | 100.0% | 22.0s |
-| `complex_pdf_mega_44mb` | Mega Multimodal PDF (**82.7 MB / 560 images**) | **100.0% (12/12)** | 100.0% | 33.2s |
-| `complex_pdf_cn_report` | 196-page Formula Textbook (*Pumpkin Book*) | **100.0% (16/16)** | 100.0% | 38.1s |
-| `complex_pdf_enterprise_manuals` | 256-page Enterprise Operations Manuals (22 MB) | **100.0% (12/12)** | 100.0% | 11.8s |
-| `complex_pdf_tech_specs` | DeepSeek-R1 86p Tech Report + Docling Paper | **100.0% (14/14)** | 100.0% | 11.2s |
-| `complex_pdf_rag_surveys` | Self-RAG + RAPTOR Academic Surveys | **100.0% (14/14)** | 100.0% | 10.2s |
-| `complex_pdf_graphrag_qwen` | Microsoft GraphRAG + Qwen Papers (8.6 MB) | **100.0% (12/12)** | 100.0% | 9.6s |
-| `complex_pdf_formulas` | 24 MB / **279 Formula & Chart Images** | **95.8% (23/24)** | 95.5% | 12.9s |
-| `complex_pdf_visual_slidedecks` | **112 Pure-Image PPT Slides** (VLM Vision) | **93.3% (14/15)** | 100.0% | 13.7s |
-
-```bash
-# Reproduce any of the 40 built-in open-source suites (3,212 docs · 2,641 cases) locally:
-python3 benchmarks/runner.py --list
-python3 benchmarks/runner.py --suite complex_pdf_financebench_10k,enterprise_haystack_500_xl --mode e2e --label my-baseline
-```
+[All 40 suites and how to run them](./benchmarks/README.md)
 
 ---
 

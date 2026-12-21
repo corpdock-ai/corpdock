@@ -20,18 +20,17 @@
   <a href="https://react.dev"><img alt="React" src="https://img.shields.io/badge/React-19%20%2B%20AntD%20v6-61DAFB?style=flat-square&labelColor=18181b&logo=react&logoColor=white"></a>
   <a href="https://www.postgresql.org"><img alt="PostgreSQL" src="https://img.shields.io/badge/PostgreSQL-17%20%2B%20pgvector-336791?style=flat-square&labelColor=18181b&logo=postgresql&logoColor=white"></a>
   <a href="#3-分钟单机部署"><img alt="低配可跑" src="https://img.shields.io/badge/6%E5%AE%B9%E5%99%A8%E9%9D%99%E7%BD%AE-730%20MiB-0d9468?style=flat-square&labelColor=18181b"></a>
-  <a href="#实测硬核基准战果40-套内置开源评测集--7900-题真实落库"><img alt="PDF E2E" src="https://img.shields.io/badge/14%20Complex%20PDF%20E2E-95.3%25%20(10%2F14%20100%25)-0d9468?style=flat-square&labelColor=18181b"></a>
-  <a href="#实测硬核基准战果40-套内置开源评测集--7900-题真实落库"><img alt="Built-in Benchmarks" src="https://img.shields.io/badge/Benchmarks-40%20Suites%20%C2%B7%202641%20Cases-0d9468?style=flat-square&labelColor=18181b"></a>
+  <a href="#公开评测集"><img alt="Built-in Benchmarks" src="https://img.shields.io/badge/Benchmarks-40%20Suites%20%C2%B7%202641%20Cases-0d9468?style=flat-square&labelColor=18181b"></a>
 </p>
 
 > **别再让员工把公司机密粘贴进个人 ChatGPT / Codex，也不用一年花十几万买被大厂锁死的云端商业版。**
 >
-> **一台 2核4G / 4核8G 普通小主机 + 一条 `docker compose up -d`**，3 分钟拥有属于自己公司的私有 AI 办公工作台：**飞书 / 钉钉 / 企业微信三端融合** · **内置 RBAC MCP Server（Cursor / Claude Code 直连）** · **14 套复杂多模态 PDF 全链路 E2E 95.3%（10 套 100% 满分）** · **实测 79% KV 缓存真省钱** · **全链路 10 大接口可插拔** · **数据与密钥 100% 留在企业内网**。
+> **一台 2核4G / 4核8G 普通小主机 + 一条 `docker compose up -d`**，3 分钟拥有属于自己公司的私有 AI 办公工作台：**飞书 / 钉钉 / 企业微信三端融合** · **内置 RBAC MCP Server（Cursor / Claude Code 直连）** · **复杂 PDF 解析与问答** · **实测 79% KV 缓存真省钱** · **全链路 10 大接口可插拔** · **数据与密钥 100% 留在企业内网**。
 
 <p align="center">
   <a href="#为什么企业需要自己的-ai-agent">为什么选企坞</a> ·
   <a href="#硬核对比个人工具-vs-商业企业版-vs-企坞">硬核对比</a> ·
-  <a href="#实测硬核基准战果40-套内置开源评测集--7900-题真实落库">实测基准战果</a> ·
+  <a href="#公开评测集">公开评测集</a> ·
   <a href="#6-大差异化核心优势">核心优势</a> ·
   <a href="#3-分钟单机部署">3 分钟部署</a> ·
   <a href="#实机界面展示">实机截图</a> ·
@@ -75,64 +74,22 @@
 
 ---
 
-## 实测硬核基准战果（40 套内置开源评测集 · 7,900 题真实落库）
+## 公开评测集
 
-> **不靠 PPT 吹牛，全部成绩均在真实 6 容器 Docker 底座 + `BAAI/bge-m3` 向量 + `BAAI/bge-reranker-v2-m3` 精排 + 真实 Eino Agent 流式问答下实弹跑通，并全量持久化至 PostgreSQL 评测中心（120 批次 / 7,900 题），仓库内 `benchmarks/` 可一键复现。**
+点击评测集名称查看原项目，点击题数查看 CorpDock 实际使用的文档、问题和参考答案。
 
-| 核心硬指标 | 真实实测成绩 | 测试场景与对比参考 |
-| --- | --- | --- |
-| **复杂多模态 PDF 全链路 E2E** | **95.3%（205 / 215）· 10/14 套 100% 满分** | 覆盖 SEC 10-K 财报、82.7MB/560图超大 PDF、196页公式书、112页纯图 PPT |
-| **超大规模检索（XL 级别）** | **全部 9 套 XL Recall@5 = 100.0%** | 500 篇大海捞针 E2E **100%** · 300 篇中英混排 E2E **100%** · ConvFinQA **200/200（MRR 99.4%）** |
-| **学术与对抗硬核题** | **SciFact 91.5% · 企业对抗陷阱 100%** | SciFact 超越同类开源 RAG 常规基线（72%–82%）**+9.5~19.5 pp** |
-| **生产并发、安全与融合** | **37.6 QPS · 246/246 浸泡 · 0 越权** | 500 篇入库 7.64s（65.5 docs/s）· 部门 IDOR **17/17 零泄漏** · RAG+MCP+联网三路融合 **4/4** |
+| 评测集 | 评测内容 | 通过题数 / 总题数 | 问答通过率 |
+| --- | --- | ---: | ---: |
+| [CMRC 2018](https://github.com/ymcui/cmrc2018) | 中文阅读理解 | [235/248](./benchmarks/datasets/cmrc2018_zh_xl.json) | **94.8%** |
+| [HotpotQA](https://hotpotqa.github.io/) | 跨文档多跳问答 | [192/200](./benchmarks/datasets/hotpotqa_multihop_xl.json) | **96.0%** |
+| [2WikiMultiHopQA](https://github.com/Alab-NII/2wikimultihop) | 跨文档比较与推理 | [175/200](./benchmarks/datasets/twowiki_multihop_xl.json) | **87.5%** |
+| [SQuAD 2.0](https://rajpurkar.github.io/SQuAD-explorer/) | 阅读理解与无答案拒答 | [218/250](./benchmarks/datasets/squad_v2_refusal_xl.json) | **87.2%** |
+| [PubMedQA](https://pubmedqa.github.io/) | 生物医学文献问答 | [172/200](./benchmarks/datasets/pubmedqa_bio_xl.json) | **86.0%** |
+| [ConvFinQA](https://github.com/czyssrs/ConvFinQA) | 财报数值推理 | [131/200](./benchmarks/datasets/convfinqa_xl.json) | **65.5%** |
 
-### 1. 14 套复杂多模态 PDF 全链路 Eino Agent 端到端实测（解析 → 切片 → VLM 识图 → 向量化 → 精排 → Agent 溯源回答）
+以上为 CorpDock 开发版在所选样本上的端到端问答结果，采用项目的 v4 评分规则，与官方榜单的评分口径不同。测试使用 `deepseek-v4.1-flash`、`BAAI/bge-m3` 和 `BAAI/bge-reranker-v2-m3`。
 
-| 公开复杂 PDF 评测集 | 文档特征与规模 | Agent E2E 通过率 | Recall@5 | 均响应耗时 |
-| --- | --- | --- | --- | --- |
-| `complex_pdf_financebench_10k` | 美股上市公司 SEC 10-K（9.4MB / **4,192 切片**） | **100.0% (14/14)** | 100.0% | 22.0s |
-| `complex_pdf_mega_44mb` | 超大图文 PDF（**82.7MB / 560 张内嵌图**） | **100.0% (12/12)** | 100.0% | 33.2s |
-| `complex_pdf_cn_report` | 196 页中文公式专著《南瓜书》 | **100.0% (16/16)** | 100.0% | 38.1s |
-| `complex_pdf_enterprise_manuals` | 256 页企业产品与运维手册（22MB） | **100.0% (12/12)** | 100.0% | 11.8s |
-| `complex_pdf_zh_caict_whitepapers` | 122 页信通院中文行业白皮书（7.5MB） | **100.0% (12/12)** | 100.0% | 26.2s |
-| `complex_pdf_tech_specs` | DeepSeek-R1 86 页技术报告 + Docling 论文 | **100.0% (14/14)** | 100.0% | 11.2s |
-| `complex_pdf_rag_surveys` | Self-RAG + RAPTOR 英文长篇综述 | **100.0% (14/14)** | 100.0% | 10.2s |
-| `complex_pdf_graphrag_qwen` | Microsoft GraphRAG + Qwen 双技术论文（8.6MB） | **100.0% (12/12)** | 100.0% | 9.6s |
-| `complex_pdf_enterprise_domains` | 政企/汽车/合规多领域混合 PDF | **100.0% (15/15)** | 100.0% | 18.0s |
-| `complex_pdf_mineru_lab` | 复杂公式 + B 站多模态 PPT 实测集 | **100.0% (14/14)** | 91.7% | 7.9s |
-| `complex_pdf_formulas` | 24MB / **279 张公式与图表**论文集 | **95.8% (23/24)** | 95.5% | 12.9s |
-| `complex_pdf_financebench_4industries` | 四大行业财报跨表推理 | **94.4% (17/18)** | 100.0% | 14.2s |
-| `complex_pdf_visual_slidedecks` | **112 页纯图片 PPT**（全靠 VLM 视觉理解） | **93.3% (14/15)** | 100.0% | 13.7s |
-| `complex_pdf_visual_infographics` | 4 份 Pew 数据图表与信息图报告 | **88.9% (16/18)** | 92.9% | 26.5s |
-
-### 2. 核心文本、企业对抗与 XL 超大规模评测成绩
-
-| 评测集 | 场景与规模 | 端到端 E2E / 检索精度 | Recall@5 | MRR |
-| --- | --- | --- | --- | --- |
-| `enterprise_haystack_500_xl` | 500 篇企业文档大海捞针（入库仅 7.64s） | **E2E 100.0% (25/25)** | 100.0% | 93.8% |
-| `bilingual_mixed_300_xl` | 300 篇中英双语混排知识库 | **E2E 100.0% (25/25)** | 100.0% | 100.0% |
-| `rag_adversarial_stress` | 5 类企业对抗陷阱（诱导编造/过时版本/冲突条款） | **E2E 100.0% (16/16)** | 100.0% | 100.0% |
-| `finqa_zh_reports` / `legal_contract_rag` | 中文财报数值计算 + 法务合同精检 | **E2E 100.0% (26/26)** | 100.0% | 100.0% |
-| `drcd_zh` / `rgb_zh_fact` / `webqa_zh` | 中文三大事实问答集（60 题） | **E2E 100.0% (60/60)** | 100.0% | 100.0% |
-| `convfinqa_xl` | S&P 500 财务问答 XL（200 题） | **检索 100.0% (200/200)** | 100.0% | **99.4%** |
-| `scifact_ir_xl` | 学术事实验证（超越常见开源基线 72%–82%） | **检索 91.5%** | 91.5% | **87.4%** |
-
-<details>
-<summary><b>一键复现全部 40 套内置开源基准集（CLI + Web 可视化评测中心）</b></summary>
-
-<br/>
-
-CorpDock 内置 **40 套公开基准评测集（3,212 篇文档 · 2,641 道用例）** 与可视化「系统评测中心」（支持跨模型 / 跨向量 / 跨版本一键 A/B 对比与历史曲线留存）：
-
-```bash
-# 列出内置 40 套评测集
-python3 benchmarks/runner.py --list
-
-# 跑通复杂 PDF 端到端评测（自动入库、切片、VLM 识图、Agent 问答并写入 PostgreSQL 评测历史）
-python3 benchmarks/runner.py --suite complex_pdf_financebench_10k,enterprise_haystack_500_xl --mode e2e --label my-baseline
-```
-
-</details>
+[全部 40 套评测集与运行方法](./benchmarks/README.md)
 
 ---
 
