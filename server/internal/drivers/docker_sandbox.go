@@ -144,15 +144,12 @@ func (d *DockerSandbox) WorkspaceDir(sessionID string) string {
 }
 
 func (d *DockerSandbox) ensureWorkspace(sessionID string) (string, error) {
-	ws := d.WorkspaceDir(sessionID)
-	for _, sub := range []string{"", "uploads", "outputs", "knowledge"} {
-		p := filepath.Join(ws, sub)
-		if err := os.MkdirAll(p, 0o777); err != nil {
-			return "", err
-		}
-		_ = os.Chmod(p, 0o777)
+	root, err := d.openWorkspaceRoot(sessionID, true)
+	if err != nil {
+		return "", err
 	}
-	return ws, nil
+	root.Close()
+	return d.WorkspaceDir(sessionID), nil
 }
 
 func (d *DockerSandbox) containerName(sessionID string) string {
@@ -391,68 +388,56 @@ func (d *DockerSandbox) StartIdleSweeper(ctx context.Context, interval, maxIdle 
 // UploadFile writes a file into the session's workspace while guarding against path traversal and symlink escapes.
 func (d *DockerSandbox) UploadFile(ctx context.Context, sessionID string, remotePath string, content io.Reader) error {
 	d.touch(sessionID)
-	ws, err := d.ensureWorkspace(sessionID)
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	root, err := d.openWorkspaceRoot(sessionID, true)
 	if err != nil {
 		return err
 	}
-	target, err := safeJoinNoSymlink(ws, remotePath)
+	defer root.Close()
+	rel, err := sandboxRelativePath(d.WorkspaceDir(sessionID), remotePath)
 	if err != nil {
 		return err
 	}
-	if err := os.MkdirAll(filepath.Dir(target), 0o777); err != nil {
-		return err
-	}
-	// Re-verify after MkdirAll that final target itself is not an attacker-planted symlink
-	if fi, err := os.Lstat(target); err == nil && fi.Mode()&os.ModeSymlink != 0 {
-		return fmt.Errorf("security violation: refusing to write through symlink %s", remotePath)
-	}
-	f, err := os.Create(target)
-	if err != nil {
-		return err
-	}
-	n, err := io.Copy(f, io.LimitReader(content, maxSandboxUploadBytes+1))
-	closeErr := f.Close()
-	if err != nil {
-		_ = os.Remove(target)
-		return err
-	}
-	if n > maxSandboxUploadBytes {
-		_ = os.Remove(target)
-		return fmt.Errorf("sandbox upload exceeds %d MiB limit", maxSandboxUploadBytes>>20)
-	}
-	return closeErr
+	return writeSandboxFile(ctx, root, rel, content)
 }
 
 func (d *DockerSandbox) DownloadFile(ctx context.Context, sessionID string, remotePath string) (io.ReadCloser, error) {
 	d.touch(sessionID)
-	ws := d.WorkspaceDir(sessionID)
-	target, err := safeJoinNoSymlink(ws, remotePath)
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	root, err := d.openWorkspaceRoot(sessionID, false)
 	if err != nil {
 		return nil, err
 	}
-	if fi, err := os.Lstat(target); err == nil && fi.Mode()&os.ModeSymlink != 0 {
-		return nil, fmt.Errorf("security violation: refusing to read symlink %s", remotePath)
+	defer root.Close()
+	rel, err := sandboxRelativePath(d.WorkspaceDir(sessionID), remotePath)
+	if err != nil {
+		return nil, err
 	}
-	return os.Open(target)
+	return readSandboxFile(root, rel)
 }
 
 func (d *DockerSandbox) ListOutputs(ctx context.Context, sessionID string) ([]string, error) {
 	d.touch(sessionID)
-	outDir := filepath.Join(d.WorkspaceDir(sessionID), "outputs")
-	entries, err := os.ReadDir(outDir)
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	root, err := d.openWorkspaceRoot(sessionID, false)
 	if err != nil {
 		if os.IsNotExist(err) {
 			return []string{}, nil
 		}
 		return nil, err
 	}
-	var files []string
-	for _, e := range entries {
-		if !e.IsDir() && !strings.HasPrefix(e.Name(), ".") && e.Type()&os.ModeSymlink == 0 {
-			files = append(files, e.Name())
-		}
+	defer root.Close()
+	names, err := sandboxOutputNames(root)
+	if os.IsNotExist(err) {
+		return []string{}, nil
 	}
-	return files, nil
+	return names, err
 }
 
 // SandboxWorkspaceFile describes a single file inside a session's isolated sandbox workspace.

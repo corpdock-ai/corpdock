@@ -8,6 +8,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"testing/iotest"
 	"time"
 )
 
@@ -282,5 +283,69 @@ func TestSandboxSessionPathsDoNotAlias(t *testing.T) {
 	long := strings.Repeat("a", 48)
 	if sb.WorkspaceDir(long+"1") == sb.WorkspaceDir(long+"2") {
 		t.Fatal("long session IDs alias after truncation")
+	}
+}
+
+func TestSandboxFailedOverwriteKeepsExistingFile(t *testing.T) {
+	sb := &DockerSandbox{workspaceRoot: t.TempDir(), lastActiveAt: make(map[string]time.Time)}
+	ctx := context.Background()
+	sessionID := "sess-overwrite"
+	const name = "uploads/report.txt"
+	for _, tc := range []struct {
+		name    string
+		content io.Reader
+	}{
+		{"oversized", io.LimitReader(zeroReader{}, maxSandboxUploadBytes+1)},
+		{"read error", io.MultiReader(strings.NewReader("partial replacement"), iotest.ErrReader(io.ErrUnexpectedEOF))},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if err := sb.UploadFile(ctx, sessionID, name, strings.NewReader("original")); err != nil {
+				t.Fatal(err)
+			}
+			if err := sb.UploadFile(ctx, sessionID, name, tc.content); err == nil {
+				t.Fatal("invalid overwrite unexpectedly succeeded")
+			}
+			raw, err := os.ReadFile(filepath.Join(sb.WorkspaceDir(sessionID), name))
+			if err != nil || string(raw) != "original" {
+				t.Fatalf("original file was lost: %q, %v", raw, err)
+			}
+		})
+	}
+}
+
+func TestSandboxReservedDirectoryDoesNotFollowExternalSymlink(t *testing.T) {
+	sb := &DockerSandbox{workspaceRoot: t.TempDir(), lastActiveAt: make(map[string]time.Time)}
+	external := filepath.Join(t.TempDir(), "private")
+	if err := os.Mkdir(external, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	ws := sb.WorkspaceDir("sess-symlink")
+	if err := os.MkdirAll(ws, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(external, filepath.Join(ws, "uploads")); err != nil {
+		t.Skipf("symlinks unavailable: %v", err)
+	}
+	if _, err := sb.ensureWorkspace("sess-symlink"); err == nil {
+		t.Error("workspace setup followed an external symlink")
+	}
+	info, err := os.Stat(external)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if info.Mode().Perm() != 0o700 {
+		t.Errorf("external directory mode changed to %o", info.Mode().Perm())
+	}
+}
+
+func TestSandboxDownloadRejectsDirectory(t *testing.T) {
+	sb := &DockerSandbox{workspaceRoot: t.TempDir(), lastActiveAt: make(map[string]time.Time)}
+	if _, err := sb.ensureWorkspace("sess-directory"); err != nil {
+		t.Fatal(err)
+	}
+	rc, err := sb.DownloadFile(context.Background(), "sess-directory", "outputs")
+	if err == nil {
+		rc.Close()
+		t.Fatal("download opened a directory as a regular file")
 	}
 }
