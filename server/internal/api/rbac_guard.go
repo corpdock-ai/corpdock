@@ -2,14 +2,21 @@ package api
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/http"
 	"strings"
+
+	"github.com/jackc/pgx/v5"
 )
 
 // EvaluateRouteRBAC enforces declarative role-based access control across all enterprise governance
 // and mutation routes before any handler executes, eliminating privilege escalation by oversight.
 func EvaluateRouteRBAC(method, path string, p RequestPrincipal) (allowed bool, requiredRole string, reason string) {
+	// Go's ServeMux also dispatches HEAD requests to GET handlers.
+	if method == http.MethodHead {
+		method = http.MethodGet
+	}
 	if method == http.MethodOptions || isPublicAuthExemptPath(path) ||
 		(method == http.MethodGet && path == "/api/v1/auth/config") {
 		return true, "", ""
@@ -198,11 +205,15 @@ func (s *Server) canAccessSession(ctx context.Context, sessionID string) bool {
 	if p.IsSuperAdmin() || s.store == nil || strings.TrimSpace(sessionID) == "" {
 		return true
 	}
+	if s.store.Pool == nil {
+		return false
+	}
 	var ownerID string
 	err := s.store.Pool.QueryRow(ctx, `SELECT COALESCE(user_id,'') FROM sessions WHERE id=$1`, sessionID).Scan(&ownerID)
 	if err != nil {
-		// Non-existent session (e.g. brand-new upload before first chat turn) is permitted
-		return true
+		// An upload may precede the first chat turn, but an unavailable store
+		// cannot establish ownership or confirm that the session is new.
+		return errors.Is(err, pgx.ErrNoRows)
 	}
 	return ownerID != "" && ownerID == p.UserID
 }
