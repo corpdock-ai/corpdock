@@ -1188,24 +1188,33 @@ func (e *EinoAgentEngine) syncArtifacts(ctx context.Context, sessionID string, a
 		if mt == "" {
 			mt = "application/octet-stream"
 		}
-		artID := "art-" + sanitizeID(sessionID) + "-" + sanitizeID(fn)
+		artID, storageKey, identityErr := resolveSandboxArtifactIdentity(ctx, e.store.Pool, sessionID, relPath)
+		if identityErr != nil {
+			log.Printf("[artifacts] failed to resolve output identity for session %s (%T)", sessionID, identityErr)
+			continue
+		}
 		objKey := ""
 		objProv := ""
 		if e.objectStore != nil {
 			if rc, err := e.sandbox.DownloadFile(ctx, sessionID, relPath); err == nil {
-				key := fmt.Sprintf("artifacts/%s/%s", sanitizeID(sessionID), filepath.Base(fn))
-				if meta, err := e.objectStore.Put(ctx, key, rc, size, mt); err == nil {
+				if meta, err := e.objectStore.Put(ctx, storageKey, rc, size, mt); err == nil {
 					objKey = meta.Key
 					objProv = meta.Provider
 				}
 				_ = rc.Close()
 			}
 		}
-		_, _ = e.store.Pool.Exec(context.Background(), `
+		saveErr := e.store.Pool.QueryRow(ctx, `
 			INSERT INTO artifacts (id, session_id, agent_id, filename, rel_path, mime_type, size_bytes, object_key, storage_provider)
 			VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)
 			ON CONFLICT (id) DO UPDATE SET size_bytes=$7, object_key=COALESCE(NULLIF($8,''), artifacts.object_key), storage_provider=COALESCE(NULLIF($9,''), artifacts.storage_provider), created_at=NOW()
-		`, artID, sessionID, agentID, fn, relPath, mt, size, objKey, objProv)
+			WHERE artifacts.session_id=EXCLUDED.session_id AND artifacts.rel_path=EXCLUDED.rel_path
+			RETURNING object_key, storage_provider
+		`, artID, sessionID, agentID, fn, relPath, mt, size, objKey, objProv).Scan(&objKey, &objProv)
+		if saveErr != nil {
+			log.Printf("[artifacts] failed to register output for session %s (%T)", sessionID, saveErr)
+			continue
+		}
 
 		item := map[string]any{
 			"id":               artID,
