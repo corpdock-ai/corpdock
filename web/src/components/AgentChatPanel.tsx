@@ -1,3 +1,4 @@
+import { ReplyBuffer } from '../lib/chatSession'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Alert, Button, Drawer, Input, Modal, Segmented, Select, Tag, Tooltip } from 'antd'
 import { Think, Welcome } from '@ant-design/x'
@@ -1569,6 +1570,12 @@ export default function AgentChatPanel({
   }, [prompt])
   const bottomRef = useRef<HTMLDivElement>(null)
   const abortRef = useRef<AbortController | null>(null)
+  const reply = useRef(new ReplyBuffer())
+  function clearReply() {
+    const partial = reply.current.drain()
+    setStreamingText('')
+    return partial
+  }
   const streamingSessionRef = useRef<string | null>(null)
   const uploadSessionRef = useRef('')
   const uploadControllersRef = useRef(new Set<AbortController>())
@@ -1597,7 +1604,7 @@ export default function AgentChatPanel({
       abortRef.current = null
       streamingSessionRef.current = null
       setRunning(false)
-      setStreamingText('')
+      clearReply()
       setStreamingThinking('')
       setLiveStep(null)
       setPendingSteers([])
@@ -1649,7 +1656,7 @@ export default function AgentChatPanel({
                 return [...prev, parsed]
               }
               if ((parsed.type as string) === 'message_delta' && parsed.content) {
-                setStreamingText((prev) => prev + parsed.content)
+                setStreamingText(reply.current.append(parsed.content))
               } else if ((parsed.type as string) === 'thinking_delta' && parsed.content) {
                 setStreamingThinking((prev) => prev + parsed.content)
               } else if (parsed.type === 'user' && parsed.metadata?.steered) {
@@ -1657,7 +1664,7 @@ export default function AgentChatPanel({
                 onEventsChange(appendDedup)
               } else if (parsed.type !== 'session' && parsed.type !== 'user') {
                 if (parsed.type === 'message' || parsed.type === 'tool_call' || parsed.type === 'done' || parsed.type === 'error') {
-                  setStreamingText('')
+                  clearReply()
                 }
                 if (parsed.type === 'thinking' || parsed.type === 'message' || parsed.type === 'done' || parsed.type === 'error') {
                   setStreamingThinking('')
@@ -1674,7 +1681,7 @@ export default function AgentChatPanel({
             abortRef.current = null
             streamingSessionRef.current = null
             setRunning(false)
-            setStreamingText('')
+            clearReply()
             setStreamingThinking('')
           }
         }
@@ -1698,10 +1705,10 @@ export default function AgentChatPanel({
       abortRef.current = null
       streamingSessionRef.current = null
       setRunning(false)
-      if (streamingText) {
-        onEventsChange((prev) => [...prev, { type: 'message', content: streamingText + '\n\n*(已停止生成)*' }])
+      const partial = clearReply()
+      if (partial) {
+        onEventsChange((prev) => [...prev, { type: 'message', content: partial + '\n\n*(已停止生成)*' }])
       }
-      setStreamingText('')
       setStreamingThinking('')
       setLiveStep(null)
       showToast('已停止生成')
@@ -2141,7 +2148,7 @@ export default function AgentChatPanel({
       const decoder = new TextDecoder()
       if (!reader) return
 
-      setStreamingText('')
+      clearReply()
       setStreamingThinking('')
       let buffer = ''
       while (true) {
@@ -2158,7 +2165,7 @@ export default function AgentChatPanel({
           if (parsed.type === 'session' && parsed.content) {
             onSessionChange(parsed.content)
           } else if ((parsed.type as string) === 'message_delta' && parsed.content) {
-            setStreamingText((prev) => prev + parsed.content)
+            setStreamingText(reply.current.append(parsed.content))
           } else if ((parsed.type as string) === 'thinking_delta') {
             if (parsed.content) {
               setStreamingThinking((prev) => prev + parsed.content)
@@ -2206,7 +2213,7 @@ export default function AgentChatPanel({
               }))
             }
             if (parsed.type === 'message' || parsed.type === 'tool_call' || parsed.type === 'done' || parsed.type === 'error') {
-              setStreamingText('')
+              clearReply()
             }
             if (parsed.type === 'thinking' || parsed.type === 'message' || parsed.type === 'done' || parsed.type === 'error') {
               setStreamingThinking('')
@@ -2216,13 +2223,13 @@ export default function AgentChatPanel({
         }
       }
       if (ac.signal.aborted || abortRef.current !== ac) return
-      setStreamingText('')
+      clearReply()
       setStreamingThinking('')
       setLiveStep(null)
       onCompleted?.()
     } catch (err: any) {
       if (ac.signal.aborted || abortRef.current !== ac) return
-      setStreamingText('')
+      clearReply()
       setStreamingThinking('')
       setLiveStep(null)
       if (err?.name !== 'AbortError') {

@@ -1,3 +1,4 @@
+import { SessionHistory } from '../lib/chatSession'
 import { ReactNode, useEffect, useRef, useState } from 'react'
 import { confirmAction } from '../lib/confirmDialog'
 import { useI18n } from '../i18n/I18nProvider'
@@ -115,7 +116,7 @@ export default function ChatWorkbench({
   const [sessionSearch, setSessionSearch] = useState('')
   const [activeSessionId, setActiveSessionId] = useState<string>(initialSessionId || '')
   const activeSessionRef = useRef(initialSessionId || '')
-  const historyRequestRef = useRef(0)
+  const history = useRef(new SessionHistory())
   const [events, setEvents] = useState<AgentEvent[]>([])
   const [prefill, setPrefill] = useState<{ prompt?: string; skillSlug?: string; kbIds?: string[] }>({})
   const [showCapDrawer, setShowCapDrawer] = useState(false)
@@ -268,6 +269,7 @@ export default function ChatWorkbench({
 
   useEffect(() => {
     return () => {
+      history.current.cancel()
       if (sessionSearchTimerRef.current) window.clearTimeout(sessionSearchTimerRef.current)
     }
   }, [])
@@ -281,25 +283,22 @@ export default function ChatWorkbench({
   function selectSession(sid: string) {
     if (activeSessionRef.current === sid) return
     activeSessionRef.current = sid
-    historyRequestRef.current += 1
+    history.current.cancel()
     setActiveSessionId(sid)
     setEvents([])
   }
 
   async function openSession(sid: string, aid?: string) {
     selectSession(sid)
-    const requestId = ++historyRequestRef.current
     if (aid) setSelectedAgentId(aid)
-    try {
-      const data = await apiJSON<{ items: AgentEvent[] }>(`/api/v1/sessions/${encodeURIComponent(sid)}/events`)
-      if (historyRequestRef.current === requestId && activeSessionRef.current === sid) {
-        setEvents(data.items || [])
-      }
-    } catch {
-      if (historyRequestRef.current === requestId && activeSessionRef.current === sid) {
-        setEvents([])
-      }
-    }
+    await history.current.load<AgentEvent>(
+      async (signal) => (await apiJSON<{ items: AgentEvent[] }>(
+        `/api/v1/sessions/${encodeURIComponent(sid)}/events`, { signal },
+      )).items || [],
+      (items) => {
+        if (activeSessionRef.current === sid) setEvents(items)
+      },
+    )
   }
 
   useEffect(() => {
