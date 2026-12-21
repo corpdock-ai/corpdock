@@ -7,9 +7,11 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"strings"
 	"testing"
+	"testing/iotest"
 	"time"
 
 	"github.com/corpdock-ai/corpdock/server/internal/core"
@@ -148,4 +150,54 @@ func TestSandboxFilesHandlersLifecycle(t *testing.T) {
 	if cleanRec.Code != http.StatusOK || !sb.cleaned || sb.lastClean != "sess-1" {
 		t.Fatalf("clean failed: code=%d cleaned=%v body=%s", cleanRec.Code, sb.cleaned, cleanRec.Body.String())
 	}
+}
+
+// Sandbox outputs can be larger than the upload limit. A successful download
+// must include the entire output and must preserve its exact listed path.
+func TestSandboxDownloadLargeOutputAndFilename(t *testing.T) {
+	content := make([]byte, (50<<20)+4)
+	copy(content[len(content)-4:], "tail")
+	sb := &mockInspectableSandbox{files: map[string][]byte{
+		"outputs/large.zip":      content,
+		"outputs/report..1.txt ": []byte("versioned output"),
+	}}
+	srv := &Server{registry: &core.Registry{Sandbox: sb}}
+	for _, path := range []string{"outputs/large.zip", "outputs/report..1.txt "} {
+		t.Run(path, func(t *testing.T) {
+			req := httptest.NewRequest(http.MethodGet, "/api/v1/sessions/sess-1/sandbox/download?path="+url.QueryEscape(path), nil)
+			req.SetPathValue("id", "sess-1")
+			req = req.WithContext(context.WithValue(req.Context(), principalCtxKey{}, RequestPrincipal{
+				UserID: "user-admin", Role: "super_admin",
+			}))
+			rec := httptest.NewRecorder()
+			srv.handleDownloadSessionSandboxFile(rec, req)
+			if rec.Code != http.StatusOK || !bytes.Equal(rec.Body.Bytes(), sb.files[path]) {
+				t.Fatalf("download status=%d, bytes=%d, want %d", rec.Code, rec.Body.Len(), len(sb.files[path]))
+			}
+		})
+	}
+}
+
+type failingSandboxDownload struct {
+	*mockInspectableSandbox
+}
+
+func (failingSandboxDownload) DownloadFile(context.Context, string, string) (io.ReadCloser, error) {
+	return io.NopCloser(io.MultiReader(strings.NewReader("partial"), iotest.ErrReader(io.ErrUnexpectedEOF))), nil
+}
+
+func TestSandboxDownloadAbortsBrokenTransfer(t *testing.T) {
+	sb := failingSandboxDownload{mockInspectableSandbox: &mockInspectableSandbox{}}
+	srv := &Server{registry: &core.Registry{Sandbox: sb}}
+	req := httptest.NewRequest(http.MethodGet, "/api/v1/sessions/sess-1/sandbox/download?path=outputs/report.zip", nil)
+	req.SetPathValue("id", "sess-1")
+	req = req.WithContext(context.WithValue(req.Context(), principalCtxKey{}, RequestPrincipal{
+		UserID: "user-admin", Role: "super_admin",
+	}))
+	defer func() {
+		if got := recover(); got != http.ErrAbortHandler {
+			t.Fatalf("expected aborted transfer, got %v", got)
+		}
+	}()
+	srv.handleDownloadSessionSandboxFile(httptest.NewRecorder(), req)
 }

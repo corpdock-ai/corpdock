@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/url"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/corpdock-ai/corpdock/server/internal/drivers"
@@ -68,12 +69,12 @@ func (s *Server) handleListSessionSandboxFiles(w http.ResponseWriter, r *http.Re
 
 func (s *Server) handleDownloadSessionSandboxFile(w http.ResponseWriter, r *http.Request) {
 	sessionID := strings.TrimSpace(r.PathValue("id"))
-	relPath := strings.TrimSpace(r.URL.Query().Get("path"))
+	relPath := r.URL.Query().Get("path")
 	if sessionID == "" || relPath == "" {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "session id and path are required"})
 		return
 	}
-	if strings.Contains(relPath, "..") || strings.ContainsRune(relPath, '\x00') {
+	if slices.Contains(strings.Split(filepath.ToSlash(relPath), "/"), "..") || strings.ContainsRune(relPath, '\x00') {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid sandbox path"})
 		return
 	}
@@ -104,7 +105,10 @@ func (s *Server) handleDownloadSessionSandboxFile(w http.ResponseWriter, r *http
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	w.Header().Set("Content-Security-Policy", "sandbox")
 	w.Header().Set("Content-Disposition", fmt.Sprintf("attachment; filename*=UTF-8''%s", url.PathEscape(baseName)))
-	_, _ = io.Copy(w, io.LimitReader(rc, 50<<20))
+	if _, err := io.Copy(w, rc); err != nil {
+		// A partial response must be reported as a failed transfer by the client.
+		panic(http.ErrAbortHandler)
+	}
 }
 
 func (s *Server) handleCleanSessionSandboxFiles(w http.ResponseWriter, r *http.Request) {

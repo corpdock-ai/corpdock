@@ -1,11 +1,9 @@
 #!/usr/bin/env bash
 # CorpDock (企坞) — One-Command Live E2E & Security Smoke Suite
-# Usage:
-#   make smoke
-#   CORPDOCK_URL=http://localhost:3000 bash scripts/smoke-e2e.sh
-#
-# Non-destructive: any temporary test API key created during gateway checks is
-# revoked and deleted automatically in the finally block (zero DB residue).
+# Use an isolated seeded instance. This suite writes data and revokes a
+# test user's sessions. Provide CORPDOCK_SMOKE_PASSWORD or per-role values
+# via the environment (CORPDOCK_SMOKE_{ADMIN,SALES,FINANCE}_PASSWORD).
+# Set CORPDOCK_URL to the test instance and run make smoke.
 set -euo pipefail
 
 BASE_URL="${CORPDOCK_URL:-http://localhost:3000}"
@@ -16,6 +14,7 @@ if ! command -v python3 >/dev/null 2>&1; then
 fi
 
 export CORPDOCK_SMOKE_BASE="$BASE_URL"
+export CORPDOCK_WEB_PACKAGE="$(cd "$(dirname "$0")/.." && pwd)/web/package.json"
 
 python3 - <<'PY'
 import json
@@ -25,8 +24,15 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
+import uuid
 
 BASE = os.environ["CORPDOCK_SMOKE_BASE"].rstrip("/")
+logins = {
+    uid: os.getenv(f"CORPDOCK_SMOKE_{role}_PASSWORD") or os.getenv("CORPDOCK_SMOKE_PASSWORD")
+    for uid, role in [("user-admin", "ADMIN"), ("user-sales1", "SALES"), ("user-fin1", "FINANCE")]
+}
+if not all(logins.values()):
+    sys.exit("Set CORPDOCK_SMOKE_PASSWORD or the three role-specific passwords for an isolated test instance. This test writes data and revokes sessions.")
 t0 = time.time()
 passed = 0
 failed = []
@@ -78,11 +84,13 @@ check(
 
 # 2. 3-Role JWT Login
 tokens = {}
-for uid in ("user-admin", "user-sales1", "user-fin1"):
-    c, b, _ = http_req("POST", "/api/v1/auth/login", body={"user_id": uid})
+for uid, password in logins.items():
+    c, b, _ = http_req("POST", "/api/v1/auth/login", body={"user_id": uid, "password":password})
     tok = json.loads(b).get("token", "") if c == 200 else ""
     tokens[uid] = tok
-    check(f"JWT login ({uid})", c == 200 and len(tok) > 20, f"status={c} body={b[:120]}")
+    check(f"JWT login ({uid})", c == 200 and len(tok) > 20, f"status={c}")
+if not all(tokens.values()):
+    sys.exit("Smoke login failed. Check the isolated test accounts before retrying.")
 
 t_admin = tokens["user-admin"]
 t_sales = tokens["user-sales1"]
@@ -126,7 +134,7 @@ rbac_cases = [
     ("member blocked on GET /api/v1/evals/suites -> 403", "GET", "/api/v1/evals/suites", t_fin, None, 403),
     ("member blocked on GET /api/v1/channels/bridge-status -> 403", "GET", "/api/v1/channels/bridge-status", t_fin, None, 403),
     ("member blocked on POST /api/v1/channels/feishu/card-callback -> 403", "POST", "/api/v1/channels/feishu/card-callback", t_fin, {"approval_id": "appr-smoke", "approved": True}, 403),
-    ("unbound IM webhook card approval blocked -> 403", "POST", "/api/v1/channels/feishu/webhook", None, {"open_id": "guest_evil_999", "action": {"value": {"approval_id": "appr-smoke", "approved": True}}}, 403),
+    ("unbound IM webhook card approval blocked -> 403", "POST", "/api/v1/channels/feishu/webhook", None, {"open_id": "guest_smoke_" + uuid.uuid4().hex, "action": {"value": {"approval_id": "appr-smoke", "approved": True}}}, 403),
     ("admin self-disable lockout guard -> 400", "PATCH", "/api/v1/users/user-admin", t_admin, {"status": "disabled"}, 400),
     ("admin allowed on GET /api/v1/storage/objects -> 200", "GET", "/api/v1/storage/objects", t_admin, None, 200),
 ]
@@ -270,9 +278,18 @@ check(
 
 c, b, _ = http_req("GET", "/api/v1/tools/catalog", token=t_admin)
 tcat = json.loads(b) if c == 200 else {}
+expected_tools = set("""
+    kb_search kb_graph_query kb_list_docs kb_read_doc kb_grep_chunks kb_chunk_snippet
+    memory_search memory_save search_conversations wiki_list_spaces wiki_search wiki_read_page
+    wiki_write_page wiki_replace_text wiki_rename_page web_search web_fetch browser_browse
+    database_query data_schema data_analysis read_artifact read_chat_attachment sandbox_bash
+    sandbox_write_file sandbox_edit_file sandbox_read_file sandbox_ls sandbox_list_outputs
+    sandbox_code_search sandbox_find_related todo_write ask_user delegate_subagent generate_image skill_read_file
+""".split())
+tools = tcat.get("items") or []
 check(
-    "Right-Path tool catalog exposes exact 34 built-in tools",
-    c == 200 and tcat.get("count") == 34 and len(tcat.get("items") or []) == 34,
+    "Tool catalog lists exactly the expected built-ins with no duplicates",
+    c == 200 and tcat.get("count") == len(tools) == len(expected_tools) and {t.get("id") for t in tools} == expected_tools,
     f"status={c} count={tcat.get('count')}",
 )
 
@@ -1115,28 +1132,30 @@ check(
     f"status={c_be109}",
 )
 
-# 16al. Sprint 110 (v0.1.205 Milestone): Version Consistency, Prometheus /metrics, Zero-Secret Snapshot & 6-Pillar Integrity
+# Validate the deployed server and metrics against the checked-out UI release.
+with open(os.environ["CORPDOCK_WEB_PACKAGE"], encoding="utf-8") as release:
+    version = json.load(release)["version"]
 c_h110, b_h110, _ = http_req("GET", "/api/v1/health")
 h110 = json.loads(b_h110) if c_h110 == 200 else {}
 check(
-    "GET /api/v1/health reports version 0.1.205 and database ok -> 200",
-    c_h110 == 200 and h110.get("version") == "0.1.205" and h110.get("database") == "ok",
+    "GET /api/v1/health reports version the UI version and database ok -> 200",
+    c_h110 == 200 and h110.get("version") == version and h110.get("database") == "ok",
     f"status={c_h110} ver={h110.get('version')} db={h110.get('database')}",
 )
 
 c_m110, b_m110, _ = http_req("GET", "/metrics", token=t_admin)
 check(
-    "GET /metrics exports corpdock_build_info 0.1.205 and go_goroutines -> 200",
-    c_m110 == 200 and 'version="0.1.205"' in b_m110 and "corpdock_go_goroutines" in b_m110,
+    "GET /metrics exports corpdock_build_info the UI version and go_goroutines -> 200",
+    c_m110 == 200 and f'version="{version}"' in b_m110 and "corpdock_go_goroutines" in b_m110,
     f"status={c_m110}",
 )
 
 c_cs110, b_cs110, _ = http_req("GET", "/api/v1/system/config-snapshot", token=t_admin)
 cs110 = json.loads(b_cs110) if c_cs110 == 200 else {}
 check(
-    "GET /api/v1/system/config-snapshot matches 0.1.205 with strictly zero plaintext secrets -> 200",
+    "GET /api/v1/system/config-snapshot matches the UI version with strictly zero plaintext secrets -> 200",
     c_cs110 == 200
-    and cs110.get("app_version") == "0.1.205"
+    and cs110.get("app_version") == version
     and cs110.get("zero_secret") is True
     and "password_hash" not in b_cs110
     and "sk-ep-" not in b_cs110
@@ -1508,7 +1527,7 @@ check("dept_admin blocked force-revoking user sessions -> 403", c == 403, f"got 
 
 c_rev, b_rev, _ = http_req("POST", "/api/v1/users/user-sales1/revoke-sessions", token=t_admin)
 c_old, b_old, _ = http_req("GET", "/api/v1/auth/me", token=t_sales)
-c_relog, b_relog, _ = http_req("POST", "/api/v1/auth/login", body={"user_id": "user-sales1"})
+c_relog, b_relog, _ = http_req("POST", "/api/v1/auth/login", body={"user_id": "user-sales1", "password":logins["user-sales1"]})
 t_sales_new = json.loads(b_relog).get("token", "") if c_relog == 200 else ""
 c_new, _, _ = http_req("GET", "/api/v1/auth/me", token=t_sales_new) if t_sales_new else (0, "", {})
 check(
