@@ -3,7 +3,7 @@ package api
 import (
 	"context"
 	"encoding/json"
-	"fmt"
+	"errors"
 	"io"
 	"net/http"
 	"path/filepath"
@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 )
 
 // ==================== 1. SESSION POWER APIS (SEARCH / PATCH / DELETE / FORK / REWIND) ====================
@@ -100,35 +101,25 @@ func (s *Server) handlePatchSession(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleDeleteSession(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
-	if !s.canAccessSession(r.Context(), id) {
-		writeJSON(w, http.StatusForbidden, map[string]string{"error": "无权删除其他员工的私密会话"})
+	keys, err := s.deleteSessionRecord(r.Context(), id)
+	if err != nil {
+		writeDeleteError(w, err)
 		return
 	}
-	// Reclaim archived artifact objects in RustFS/S3 before removing session rows
-	gcCount := 0
-	if rows, err := s.store.Pool.Query(r.Context(), `SELECT COALESCE(object_key,'') FROM artifacts WHERE session_id=$1`, id); err == nil {
-		var keys []string
-		for rows.Next() {
-			var k string
-			if rows.Scan(&k) == nil && k != "" {
-				keys = append(keys, k)
-			}
-		}
-		rows.Close()
-		if s.registry != nil && s.registry.Storage != nil {
-			for _, k := range keys {
-				if s.registry.Storage.Delete(r.Context(), k) == nil {
-					gcCount++
-				}
-			}
-		}
-	}
-	chatImgGC := s.gcStoragePrefix(r.Context(), fmt.Sprintf("chat-images/%s/", id))
-	_, _ = s.store.Pool.Exec(r.Context(), `UPDATE approval_requests SET status='expired', tool_output='会话已删除，审批单自动取消', resolved_at=NOW() WHERE session_id=$1 AND status='pending'`, id)
-	_, _ = s.store.Pool.Exec(r.Context(), `DELETE FROM artifacts WHERE session_id=$1`, id)
-	_, _ = s.store.Pool.Exec(r.Context(), `DELETE FROM sessions WHERE id=$1`, id)
-	s.audit(r.Context(), r, "delete_session", "session", id, map[string]any{"artifact_object_gc": gcCount, "chat_image_gc": chatImgGC})
-	writeJSON(w, http.StatusOK, map[string]any{"deleted": id, "artifact_object_gc": gcCount, "chat_image_gc": chatImgGC})
+	ctx, cancel := deletionCleanupContext(r.Context())
+	defer cancel()
+	art := s.cleanDeletedArtifactObjects(ctx, keys)
+	img := s.cleanSessionObjectPrefix(ctx, "chat-images/"+id+"/")
+	attachments := s.cleanSessionObjectPrefix(ctx, "chat-attachments/"+id+"/")
+	failed := append(append(art.Failed, img.Failed...), attachments.Failed...)
+	s.audit(ctx, r, "delete_session", "session", id, map[string]any{
+		"artifact_object_gc": art.Deleted, "chat_image_gc": img.Deleted, "chat_attachment_gc": attachments.Deleted,
+		"object_gc_failed_keys": failed,
+	})
+	writeJSON(w, http.StatusOK, map[string]any{
+		"deleted": id, "artifact_object_gc": art.Deleted, "chat_image_gc": img.Deleted,
+		"chat_attachment_gc": attachments.Deleted, "object_gc_failed": len(failed),
+	})
 }
 
 func (s *Server) handleBatchDeleteSessions(w http.ResponseWriter, r *http.Request) {
@@ -145,65 +136,56 @@ func (s *Server) handleBatchDeleteSessions(w http.ResponseWriter, r *http.Reques
 		return
 	}
 	if s.store == nil || s.store.Pool == nil {
-		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "database unavailable"})
+		writeDeleteError(w, errDeleteUnavailable)
 		return
 	}
-
 	deletedIDs := make([]string, 0, len(body.SessionIDs))
-	skippedForbidden := 0
-	totalGC := 0
-
-	for _, rawID := range body.SessionIDs {
-		sid := strings.TrimSpace(rawID)
-		if sid == "" {
+	skippedForbidden, skippedFailed, totalGC := 0, 0, 0
+	var failedKeys []string
+	seen := make(map[string]bool)
+	for _, sid := range body.SessionIDs {
+		if strings.TrimSpace(sid) == "" || seen[sid] {
 			continue
 		}
-		var exists bool
-		if err := s.store.Pool.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM sessions WHERE id=$1)`, sid).Scan(&exists); err != nil || !exists {
-			continue
-		}
-		if !s.canAccessSession(ctx, sid) {
+		seen[sid] = true
+		keys, err := s.deleteSessionRecord(ctx, sid)
+		switch {
+		case errors.Is(err, errDeleteForbidden):
 			skippedForbidden++
 			continue
+		case errors.Is(err, pgx.ErrNoRows):
+			continue
+		case err != nil:
+			skippedFailed++
+			continue
 		}
-		if rows, err := s.store.Pool.Query(ctx, `SELECT COALESCE(object_key,'') FROM artifacts WHERE session_id=$1`, sid); err == nil {
-			var keys []string
-			for rows.Next() {
-				var k string
-				if rows.Scan(&k) == nil && k != "" {
-					keys = append(keys, k)
-				}
-			}
-			rows.Close()
-			if s.registry != nil && s.registry.Storage != nil {
-				for _, k := range keys {
-					if s.registry.Storage.Delete(ctx, k) == nil {
-						totalGC++
-					}
-				}
-			}
-		}
-		totalGC += s.gcStoragePrefix(ctx, fmt.Sprintf("chat-images/%s/", sid))
-		_, _ = s.store.Pool.Exec(ctx, `UPDATE approval_requests SET status='expired', tool_output='会话已删除，审批单自动取消', resolved_at=NOW() WHERE session_id=$1 AND status='pending'`, sid)
-		_, _ = s.store.Pool.Exec(ctx, `DELETE FROM artifacts WHERE session_id=$1`, sid)
-		if tag, err := s.store.Pool.Exec(ctx, `DELETE FROM sessions WHERE id=$1`, sid); err == nil && tag.RowsAffected() > 0 {
-			deletedIDs = append(deletedIDs, sid)
-		}
+		deletedIDs = append(deletedIDs, sid)
+		cleanupCtx, cancel := deletionCleanupContext(ctx)
+		art := s.cleanDeletedArtifactObjects(cleanupCtx, keys)
+		img := s.cleanSessionObjectPrefix(cleanupCtx, "chat-images/"+sid+"/")
+		attachments := s.cleanSessionObjectPrefix(cleanupCtx, "chat-attachments/"+sid+"/")
+		cancel()
+		totalGC += art.Deleted + img.Deleted + attachments.Deleted
+		failedKeys = append(failedKeys, art.Failed...)
+		failedKeys = append(failedKeys, img.Failed...)
+		failedKeys = append(failedKeys, attachments.Failed...)
 	}
-
 	if len(deletedIDs) > 0 {
-		s.audit(ctx, r, "batch_delete_sessions", "session", deletedIDs[0], map[string]any{
-			"deleted_count":     len(deletedIDs),
-			"object_gc_count":   totalGC,
-			"skipped_forbidden": skippedForbidden,
+		auditCtx, cancel := deletionCleanupContext(ctx)
+		defer cancel()
+		s.audit(auditCtx, r, "batch_delete_sessions", "session", deletedIDs[0], map[string]any{
+			"deleted_count": len(deletedIDs), "object_gc_count": totalGC,
+			"skipped_forbidden": skippedForbidden, "skipped_failed": skippedFailed, "object_gc_failed_keys": failedKeys,
 		})
 	}
-	writeJSON(w, http.StatusOK, map[string]any{
-		"ok":                true,
-		"deleted_count":     len(deletedIDs),
-		"deleted_ids":       deletedIDs,
-		"object_gc_count":   totalGC,
-		"skipped_forbidden": skippedForbidden,
+	status := http.StatusOK
+	if skippedFailed > 0 && len(deletedIDs) == 0 {
+		status = http.StatusInternalServerError
+	}
+	writeJSON(w, status, map[string]any{
+		"ok": skippedFailed == 0, "deleted_count": len(deletedIDs), "deleted_ids": deletedIDs,
+		"object_gc_count": totalGC, "object_gc_failed": len(failedKeys),
+		"skipped_forbidden": skippedForbidden, "skipped_failed": skippedFailed,
 	})
 }
 
@@ -455,23 +437,20 @@ func (s *Server) handlePreviewArtifact(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleDeleteArtifact(w http.ResponseWriter, r *http.Request) {
 	artID := r.PathValue("id")
-	var sid, fn, objKey string
-	if err := s.store.Pool.QueryRow(r.Context(),
-		`SELECT session_id, filename, COALESCE(object_key,'') FROM artifacts WHERE id=$1`, artID).
-		Scan(&sid, &fn, &objKey); err != nil {
-		writeJSON(w, http.StatusNotFound, map[string]string{"error": "产物不存在"})
+	item, err := s.deleteArtifactRecord(r.Context(), artID)
+	if err != nil {
+		writeDeleteError(w, err)
 		return
 	}
-	if !s.canAccessSession(r.Context(), sid) {
-		writeJSON(w, http.StatusForbidden, map[string]string{"error": "无权删除其他员工的私密沙箱产物"})
-		return
-	}
-	if objKey != "" && s.registry != nil && s.registry.Storage != nil {
-		_ = s.registry.Storage.Delete(r.Context(), objKey)
-	}
-	_, _ = s.store.Pool.Exec(r.Context(), `DELETE FROM artifacts WHERE id=$1`, artID)
-	s.audit(r.Context(), r, "delete_artifact", "artifact", artID, map[string]any{"filename": fn, "object_gc": objKey != ""})
-	writeJSON(w, http.StatusOK, map[string]any{"deleted": artID, "object_gc": objKey != ""})
+	ctx, cancel := deletionCleanupContext(r.Context())
+	defer cancel()
+	cleanup := s.cleanDeletedArtifactObjects(ctx, []string{item.ObjectKey})
+	s.audit(ctx, r, "delete_artifact", "artifact", artID, map[string]any{
+		"filename": item.Filename, "object_gc": cleanup.Deleted > 0, "object_gc_failed_keys": cleanup.Failed,
+	})
+	writeJSON(w, http.StatusOK, map[string]any{
+		"deleted": artID, "object_gc": cleanup.Deleted > 0, "object_gc_failed": len(cleanup.Failed),
+	})
 }
 
 // ==================== 4. EMPLOYEE PORTAL & @MENTION AUTOCOMPLETE FEED ====================
