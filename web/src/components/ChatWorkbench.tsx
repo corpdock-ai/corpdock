@@ -1,6 +1,15 @@
 import { ReactNode, useEffect, useRef, useState } from 'react'
 import { confirmAction } from '../lib/confirmDialog'
+import { useI18n } from '../i18n/I18nProvider'
 import { buildPrintableChatHTML } from '../lib/exportChat'
+import {
+  beginSandboxListing,
+  clearSandboxListing,
+  completeSandboxListing,
+  emptySandboxListing,
+  visibleSandboxListing,
+  type SandboxListingResponse,
+} from '../lib/sandboxListing'
 import { App as AntApp, Button, Drawer, Dropdown, Input, type MenuProps, Modal, Select, Tag, Tooltip, message } from 'antd'
 import {
   DatabaseOutlined,
@@ -97,11 +106,14 @@ export default function ChatWorkbench({
   headerLeading,
   headerTrailing,
 }: Props) {
+  const { t } = useI18n()
   const [selectedAgentId, setSelectedAgentId] = useState<string>(initialAgentId || agents[0]?.id || '')
   const [selectedModelId, setSelectedModelId] = useState<string>('')
   const [sessions, setSessions] = useState<SessionItem[]>([])
   const [sessionSearch, setSessionSearch] = useState('')
   const [activeSessionId, setActiveSessionId] = useState<string>(initialSessionId || '')
+  const activeSessionRef = useRef(initialSessionId || '')
+  const historyRequestRef = useRef(0)
   const [events, setEvents] = useState<AgentEvent[]>([])
   const [prefill, setPrefill] = useState<{ prompt?: string; skillSlug?: string; kbIds?: string[] }>({})
   const [showCapDrawer, setShowCapDrawer] = useState(false)
@@ -119,38 +131,33 @@ export default function ChatWorkbench({
   const [renamingSid, setRenamingSid] = useState('')
   const [renameDraft, setRenameDraft] = useState('')
   const [toolCatalog, setToolCatalog] = useState<RightPathToolSpec[]>([])
-  const [sandboxFiles, setSandboxFiles] = useState<
-    Array<{ path: string; name: string; group: string; size_bytes: number; modified_at: string }>
-  >([])
-  const [sandboxTotalBytes, setSandboxTotalBytes] = useState(0)
-  const [sandboxLoading, setSandboxLoading] = useState(false)
-  const [sandboxCleaning, setSandboxCleaning] = useState(false)
+  const [sandboxListing, setSandboxListing] = useState(emptySandboxListing)
+  const sandboxRequestRef = useRef(0)
+  const [cleaningSessionId, setCleaningSessionId] = useState('')
+  const cleaningSessionRef = useRef('')
+  const visibleListing = visibleSandboxListing(sandboxListing, activeSessionId)
+  const sandboxFiles = visibleListing.files
+  const sandboxTotalBytes = visibleListing.totalBytes
+  const sandboxTotalCount = visibleListing.totalCount
+  const sandboxLoading = visibleListing.loading
+  const sandboxCleaning = cleaningSessionId === activeSessionId && Boolean(cleaningSessionId)
 
   const loadSandboxFiles = async (sid: string) => {
-    if (!sid) {
-      setSandboxFiles([])
-      setSandboxTotalBytes(0)
-      return
-    }
-    setSandboxLoading(true)
+    if (!sid || sid !== activeSessionRef.current) return
+    const requestId = ++sandboxRequestRef.current
+    setSandboxListing((current) => beginSandboxListing(current, sid, requestId))
     try {
-      const res = await apiJSON<{
-        files: Array<{ path: string; name: string; group: string; size_bytes: number; modified_at: string }>
-        total_bytes: number
-      }>(`/api/v1/sessions/${encodeURIComponent(sid)}/sandbox/files`)
-      setSandboxFiles(res.files || [])
-      setSandboxTotalBytes(res.total_bytes || 0)
+      const res = await apiJSON<SandboxListingResponse>(`/api/v1/sessions/${encodeURIComponent(sid)}/sandbox/files`)
+      setSandboxListing((current) => completeSandboxListing(current, sid, requestId, res))
     } catch {
-      setSandboxFiles([])
-      setSandboxTotalBytes(0)
-    } finally {
-      setSandboxLoading(false)
+      setSandboxListing((current) => completeSandboxListing(current, sid, requestId))
     }
   }
 
   const { modal } = AntApp.useApp()
   const handleCleanSandbox = () => {
-    if (!activeSessionId || sandboxCleaning) return
+    const sid = activeSessionId
+    if (!sid || cleaningSessionRef.current) return
     modal.confirm({
       title: '确认清空当前会话沙箱临时文件？',
       content: '仅清理当前会话工作目录中的临时文件与上传副本，已保存的产件历史不受影响。',
@@ -158,21 +165,23 @@ export default function ChatWorkbench({
       cancelText: '取消',
       okButtonProps: { danger: true },
       onOk: async () => {
-        setSandboxCleaning(true)
+        if (cleaningSessionRef.current) return
+        cleaningSessionRef.current = sid
+        setCleaningSessionId(sid)
         try {
           const res = await apiJSON<{ removed_files: number; freed_bytes: number }>(
-            `/api/v1/sessions/${encodeURIComponent(activeSessionId)}/sandbox/files`,
+            `/api/v1/sessions/${encodeURIComponent(sid)}/sandbox/files`,
             { method: 'DELETE' }
           )
-          setSandboxFiles([])
-          setSandboxTotalBytes(0)
+          setSandboxListing((current) => clearSandboxListing(current, sid))
           setArchiveToast(`已清理沙箱 ${res.removed_files || 0} 个文件`)
           setTimeout(() => setArchiveToast(''), 3000)
         } catch (e: any) {
           setArchiveToast(`清理失败：${e?.message || '未知错误'}`)
           setTimeout(() => setArchiveToast(''), 3000)
         } finally {
-          setSandboxCleaning(false)
+          cleaningSessionRef.current = ''
+          setCleaningSessionId('')
         }
       },
     })
@@ -195,9 +204,8 @@ export default function ChatWorkbench({
   useEffect(() => {
     if (showCapDrawer && activeSessionId) {
       loadSandboxFiles(activeSessionId)
-    } else if (!activeSessionId) {
-      setSandboxFiles([])
-      setSandboxTotalBytes(0)
+    } else {
+      setSandboxListing(emptySandboxListing())
     }
   }, [showCapDrawer, activeSessionId])
 
@@ -268,14 +276,27 @@ export default function ChatWorkbench({
     }
   }, [hideSidebar])
 
-  async function openSession(sid: string, aid?: string) {
+  function selectSession(sid: string) {
+    if (activeSessionRef.current === sid) return
+    activeSessionRef.current = sid
+    historyRequestRef.current += 1
     setActiveSessionId(sid)
+    setEvents([])
+  }
+
+  async function openSession(sid: string, aid?: string) {
+    selectSession(sid)
+    const requestId = ++historyRequestRef.current
     if (aid) setSelectedAgentId(aid)
     try {
-      const data = await apiJSON<{ items: AgentEvent[] }>(`/api/v1/sessions/${sid}/events`)
-      setEvents(data.items || [])
+      const data = await apiJSON<{ items: AgentEvent[] }>(`/api/v1/sessions/${encodeURIComponent(sid)}/events`)
+      if (historyRequestRef.current === requestId && activeSessionRef.current === sid) {
+        setEvents(data.items || [])
+      }
     } catch {
-      setEvents([])
+      if (historyRequestRef.current === requestId && activeSessionRef.current === sid) {
+        setEvents([])
+      }
     }
   }
 
@@ -288,7 +309,7 @@ export default function ChatWorkbench({
       onClearInitial?.()
     } else if (initialAgentId || initialPrompt || initialSkillSlug || initialKbIds?.length) {
       if (initialAgentId) setSelectedAgentId(initialAgentId)
-      setActiveSessionId('')
+      selectSession('')
       setEvents([])
       setPrefill({ prompt: initialPrompt, skillSlug: initialSkillSlug, kbIds: initialKbIds })
       onClearInitial?.()
@@ -296,7 +317,7 @@ export default function ChatWorkbench({
   }, [initialSessionId, initialAgentId, initialPrompt, initialSkillSlug])
 
   function startNewSession() {
-    setActiveSessionId('')
+    selectSession('')
     setEvents([])
   }
 
@@ -797,10 +818,11 @@ export default function ChatWorkbench({
                 )}
               </>
             )}
-            <Tooltip title="查看当前助手可用能力">
+            <Tooltip title={t('capabilities.open')}>
               <Button
                 size="small"
                 type={showCapDrawer ? 'primary' : 'text'}
+                aria-label={t('capabilities.open')}
                 ghost={showCapDrawer}
                 icon={<ToolOutlined />}
                 onClick={() => setShowCapDrawer((v) => !v)}
@@ -865,7 +887,7 @@ export default function ChatWorkbench({
               models={models}
               onSelectModel={(mid) => setSelectedModelId(mid)}
               sessionId={activeSessionId}
-              onSessionChange={(sid) => setActiveSessionId(sid)}
+              onSessionChange={selectSession}
               events={displayedEvents}
               onEventsChange={setEvents}
               kbs={kbs}
@@ -885,8 +907,8 @@ export default function ChatWorkbench({
                 loadSessions()
                 onSessionsChanged?.()
                 onArtifactsUpdated?.()
-                if (showCapDrawer && activeSessionId) {
-                  loadSandboxFiles(activeSessionId)
+                if (showCapDrawer && activeSessionRef.current) {
+                  loadSandboxFiles(activeSessionRef.current)
                 }
               }}
             />
@@ -898,7 +920,7 @@ export default function ChatWorkbench({
         open={showCapDrawer}
         onClose={() => setShowCapDrawer(false)}
         size={360}
-        title={`助手可用能力 (${activeAgentTools.length})`}
+        title={t('capabilities.title', { count: activeAgentTools.length })}
         styles={{ body: { padding: 14, background: '#F8F9FB' } }}
       >
         <div className="space-y-3 text-xs">
@@ -1003,9 +1025,9 @@ export default function ChatWorkbench({
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-1.5 font-semibold text-[#1F2329]">
                 <FolderOpenOutlined className="text-[#0D9468]" />
-                <span>会话沙箱文件</span>
+                <span>{t('sandbox.title')}</span>
                 <Tag variant="filled" className="m-0 text-[10.5px]">
-                  {sandboxFiles.length} 个 · {formatBytes(sandboxTotalBytes)}
+                  {sandboxTotalCount === 1 ? t('sandbox.singleFile') : t('sandbox.fileCount', { count: sandboxTotalCount })} · {formatBytes(sandboxTotalBytes)}
                 </Tag>
               </div>
               <div className="flex items-center gap-1">
@@ -1013,16 +1035,18 @@ export default function ChatWorkbench({
                   size="small"
                   type="text"
                   icon={<ReloadOutlined spin={sandboxLoading} />}
+                  aria-label={t('sandbox.refresh')}
                   disabled={!activeSessionId || sandboxLoading}
                   onClick={() => activeSessionId && loadSandboxFiles(activeSessionId)}
                 />
-                {sandboxFiles.length > 0 && (
+                {sandboxTotalCount > 0 && (
                   <Button
                     size="small"
                     type="text"
                     danger
                     icon={<DeleteOutlined />}
                     loading={sandboxCleaning}
+                    disabled={Boolean(cleaningSessionId) && !sandboxCleaning}
                     onClick={handleCleanSandbox}
                   >
                     清空
@@ -1071,6 +1095,11 @@ export default function ChatWorkbench({
                     />
                   </div>
                 ))}
+              </div>
+            )}
+            {sandboxTotalCount > sandboxFiles.length && (
+              <div className="text-[11px] text-[#8F959E]">
+                {t('sandbox.previewCount', { shown: sandboxFiles.length })}
               </div>
             )}
           </div>

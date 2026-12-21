@@ -1,8 +1,9 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Alert, Button, Drawer, Input, Modal, Segmented, Select, Tag, Tooltip } from 'antd'
 import { Think, Welcome } from '@ant-design/x'
 import RichMarkdown, { HighlightedCodeBlock } from './RichMarkdown'
 import { copyTextReliable } from '../lib/clipboard'
+import { newClientSessionId } from '../lib/clientSession'
 import DocumentPreviewDrawer from './DocumentPreviewDrawer'
 import ArtifactFileIcon, {
   getFileCategoryLabel,
@@ -1417,6 +1418,7 @@ export default function AgentChatPanel({
       setActivePinnedRule('')
       return
     }
+    setActivePinnedRule('')
     let cancelled = false
     apiJSON<{ pinned_instructions?: string }>(`/api/v1/sessions/${encodeURIComponent(sessionId)}/context-stats`)
       .then((res) => {
@@ -1567,8 +1569,28 @@ export default function AgentChatPanel({
   const bottomRef = useRef<HTMLDivElement>(null)
   const abortRef = useRef<AbortController | null>(null)
   const streamingSessionRef = useRef<string | null>(null)
+  const uploadSessionRef = useRef('')
+  const uploadControllersRef = useRef(new Set<AbortController>())
 
-  useEffect(() => {
+  useEffect(() => () => {
+    abortRef.current?.abort()
+    abortRef.current = null
+    for (const controller of uploadControllersRef.current) controller.abort()
+    uploadControllersRef.current.clear()
+  }, [])
+
+  useLayoutEffect(() => {
+    if (uploadSessionRef.current && uploadSessionRef.current !== sessionId) {
+      for (const controller of uploadControllersRef.current) controller.abort()
+      uploadControllersRef.current.clear()
+      uploadSessionRef.current = ''
+      setUploading(false)
+      setUploadedFiles([])
+      setUploadedImages([])
+    }
+  }, [sessionId])
+
+  useLayoutEffect(() => {
     if (abortRef.current && streamingSessionRef.current && sessionId !== streamingSessionRef.current) {
       abortRef.current.abort()
       abortRef.current = null
@@ -1576,12 +1598,15 @@ export default function AgentChatPanel({
       setRunning(false)
       setStreamingText('')
       setStreamingThinking('')
+      setLiveStep(null)
+      setPendingSteers([])
+      setSteeringBusy(false)
     }
     if (!sessionId || streamingSessionRef.current === sessionId) return
     let cancelled = false
     apiJSON<{ running?: boolean; seq?: number }>(`/api/v1/sessions/${encodeURIComponent(sessionId)}/status`)
       .then(async (st) => {
-        if (cancelled || !st?.running) return
+        if (cancelled || abortRef.current || !st?.running) return
         const ctrl = new AbortController()
         abortRef.current = ctrl
         streamingSessionRef.current = sessionId
@@ -1599,12 +1624,14 @@ export default function AgentChatPanel({
               signal: ctrl.signal,
             },
           )
+          if (ctrl.signal.aborted || abortRef.current !== ctrl) return
           const reader = res.body?.getReader()
           if (!reader) return
           const decoder = new TextDecoder()
           let buffer = ''
           while (true) {
             const { value, done } = await reader.read()
+            if (ctrl.signal.aborted || abortRef.current !== ctrl) return
             if (done) break
             buffer += decoder.decode(value, { stream: true })
             const frames = buffer.split('\n\n')
@@ -1638,7 +1665,7 @@ export default function AgentChatPanel({
               }
             }
           }
-          onCompleted?.()
+          if (!ctrl.signal.aborted && abortRef.current === ctrl) onCompleted?.()
         } catch {
           // ignore abort
         } finally {
@@ -1795,20 +1822,25 @@ export default function AgentChatPanel({
   }, [events, streamingText, streamingThinking])
 
   async function handleFileUpload(file: File) {
-    const sid = sessionId || `sess-${Date.now().toString(36)}`
-    streamingSessionRef.current = sid
+    const sid = sessionId || uploadSessionRef.current || newClientSessionId()
+    uploadSessionRef.current = sid
     if (!sessionId) onSessionChange(sid)
+    const controller = new AbortController()
+    uploadControllersRef.current.add(controller)
     setUploading(true)
     try {
       const fd = new FormData()
       fd.append('file', file)
-      const res = await fetch(`/api/v1/sessions/${sid}/upload`, {
+      const res = await fetch(`/api/v1/sessions/${encodeURIComponent(sid)}/upload`, {
         method: 'POST',
         headers: apiHeaders(),
         body: fd,
+        signal: controller.signal,
       })
+      if (controller.signal.aborted || uploadSessionRef.current !== sid) return
       if (res.ok) {
         const data = await res.json()
+        if (controller.signal.aborted || uploadSessionRef.current !== sid) return
         if (data.is_image && data.object_key && data.image_url) {
           setUploadedImages((prev) => [
             ...prev,
@@ -1843,10 +1875,13 @@ export default function AgentChatPanel({
           const j = await res.json()
           if (j?.error) errMsg = String(j.error)
         } catch {}
-        showToast(errMsg)
+        if (!controller.signal.aborted && uploadSessionRef.current === sid) showToast(errMsg)
       }
+    } catch (err: any) {
+      if (!controller.signal.aborted && uploadSessionRef.current === sid) showToast(err?.message || '上传失败')
     } finally {
-      setUploading(false)
+      uploadControllersRef.current.delete(controller)
+      if (uploadSessionRef.current === sid) setUploading(uploadControllersRef.current.size > 0)
     }
   }
 
@@ -1870,7 +1905,7 @@ export default function AgentChatPanel({
 
   async function handleSend(overridePrompt?: string, overrideModelId?: string, maxStepsOverride?: number) {
     const text = (overridePrompt ?? prompt).trim()
-    if ((!text && uploadedImages.length === 0 && uploadedFiles.length === 0) || running) return
+    if ((!text && uploadedImages.length === 0 && uploadedFiles.length === 0) || running || uploadControllersRef.current.size > 0) return
 
     // Built-in client-side runtime slash commands (/compact, /plan, /ask, /auto)
     if (!overridePrompt && uploadedImages.length === 0 && uploadedFiles.length === 0) {
@@ -2024,7 +2059,7 @@ export default function AgentChatPanel({
     setRetryModelIdx(null)
     if (!overridePrompt) setPrompt('')
 
-    const sid = sessionId || `sess-${Date.now().toString(36)}`
+    const sid = sessionId || uploadSessionRef.current || newClientSessionId()
     streamingSessionRef.current = sid
     if (!sessionId) onSessionChange(sid)
 
@@ -2074,12 +2109,14 @@ export default function AgentChatPanel({
           max_steps_override: maxStepsOverride || 0,
         }),
       })
+      if (ac.signal.aborted || abortRef.current !== ac) return
       if (!res.ok) {
         let errText = `请求失败 (${res.status})`
         try {
           const j = await res.json()
           if (j?.error) errText = String(j.error)
         } catch {}
+        if (ac.signal.aborted || abortRef.current !== ac) return
         onEventsChange((prev) => [...prev, { type: 'error', content: errText }])
         return
       }
@@ -2092,6 +2129,7 @@ export default function AgentChatPanel({
       let buffer = ''
       while (true) {
         const { value, done } = await reader.read()
+        if (ac.signal.aborted || abortRef.current !== ac) return
         if (done) break
         buffer += decoder.decode(value, { stream: true })
         const frames = buffer.split('\n\n')
@@ -2160,11 +2198,13 @@ export default function AgentChatPanel({
           }
         }
       }
+      if (ac.signal.aborted || abortRef.current !== ac) return
       setStreamingText('')
       setStreamingThinking('')
       setLiveStep(null)
       onCompleted?.()
     } catch (err: any) {
+      if (ac.signal.aborted || abortRef.current !== ac) return
       setStreamingText('')
       setStreamingThinking('')
       setLiveStep(null)
@@ -2175,11 +2215,13 @@ export default function AgentChatPanel({
         ])
       }
     } finally {
-      abortRef.current = null
-      streamingSessionRef.current = null
-      setPendingSteers([])
-      setLiveStep(null)
-      setRunning(false)
+      if (abortRef.current === ac) {
+        abortRef.current = null
+        streamingSessionRef.current = null
+        setPendingSteers([])
+        setLiveStep(null)
+        setRunning(false)
+      }
     }
   }
 
@@ -5042,7 +5084,7 @@ export default function AgentChatPanel({
                       size="small"
                       type="primary"
                       icon={<Send className="h-3.5 w-3.5" />}
-                      disabled={!prompt.trim() && uploadedImages.length === 0 && uploadedFiles.length === 0}
+                      disabled={uploading || (!prompt.trim() && uploadedImages.length === 0 && uploadedFiles.length === 0)}
                       onClick={() => handleSend()}
                     >
                       发送

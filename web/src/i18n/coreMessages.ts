@@ -6,6 +6,13 @@ import type { Locale } from './types'
  */
 export const CORE_MESSAGES = {
   'zh-CN': {
+    'sandbox.title': '会话沙箱文件',
+    'sandbox.fileCount': '{count} 个',
+    'sandbox.singleFile': '1 个',
+    'sandbox.previewCount': '仅显示最近 {shown} 份文件',
+    'sandbox.refresh': '刷新沙箱文件',
+    'capabilities.title': '助手可用能力 ({count})',
+    'capabilities.open': '查看当前助手可用能力',
     'kbFolder.upload': '上传文件夹',
     'kbFolder.desc': '保留原始文件夹层级',
     'kbFolder.readFailed': '读取文件夹失败，请重新选择',
@@ -70,6 +77,13 @@ export const CORE_MESSAGES = {
     'orgPicker.confirm': '确认选择 ({count})',
   },
   en: {
+    'sandbox.title': 'Sandbox files',
+    'sandbox.fileCount': '{count} files',
+    'sandbox.singleFile': '1 file',
+    'sandbox.previewCount': 'Showing the latest {shown}',
+    'sandbox.refresh': 'Refresh sandbox files',
+    'capabilities.title': 'Assistant capabilities ({count})',
+    'capabilities.open': 'Show assistant capabilities',
     'kbFolder.upload': 'Upload folder',
     'kbFolder.desc': 'Preserve the folder hierarchy',
     'kbFolder.readFailed': 'Unable to read the folder. Select it again.',
@@ -134,6 +148,13 @@ export const CORE_MESSAGES = {
     'orgPicker.confirm': 'Confirm ({count})',
   },
   ja: {
+    'sandbox.title': 'サンドボックス内ファイル',
+    'sandbox.fileCount': '{count} 件',
+    'sandbox.singleFile': '1 件',
+    'sandbox.previewCount': '最新 {shown} 件のファイルを表示',
+    'sandbox.refresh': 'サンドボックス内ファイルを更新',
+    'capabilities.title': '利用可能な機能 ({count})',
+    'capabilities.open': 'アシスタントの機能を表示',
     'kbFolder.upload': 'フォルダーをアップロード',
     'kbFolder.desc': 'フォルダー構造を保持',
     'kbFolder.readFailed': 'フォルダーを読み取れません。再選択してください。',
