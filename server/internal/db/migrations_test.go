@@ -3,6 +3,7 @@ package db
 import (
 	"io/fs"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"testing"
@@ -14,14 +15,22 @@ func TestEmbeddedMigrationsOrdered(t *testing.T) {
 		t.Fatalf("glob migrations failed: %v", err)
 	}
 	sort.Strings(entries)
-	if len(entries) < 31 {
-		t.Fatalf("expected at least 31 embedded SQL migrations, got %d (%v)", len(entries), entries)
+	if len(entries) < 33 {
+		t.Fatalf("expected at least 33 embedded SQL migrations, got %d (%v)", len(entries), entries)
 	}
 	if !strings.HasSuffix(entries[0], "001_init.sql") {
 		t.Fatalf("first migration must be 001_init.sql, got %s", entries[0])
 	}
-	if !strings.HasSuffix(entries[len(entries)-1], "032_automation_scope.sql") {
-		t.Fatalf("latest migration must be 032_automation_scope.sql, got %s", entries[len(entries)-1])
+	// Keep the shipped migrations embedded when new versions are appended.
+	for _, required := range []string{"032_automation_scope.sql", "036_document_processing_time.sql", "037_background_upload.sql"} {
+		if !slices.Contains(entries, "migrations/"+required) {
+			t.Errorf("missing embedded migration %s", required)
+		}
+	}
+	for i := 1; i < len(entries); i++ {
+		if strings.SplitN(entries[i-1], "_", 2)[0] >= strings.SplitN(entries[i], "_", 2)[0] {
+			t.Errorf("migration versions must increase: %s then %s", entries[i-1], entries[i])
+		}
 	}
 }
 
