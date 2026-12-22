@@ -586,6 +586,7 @@ export default function KnowledgePage({
 
   async function uploadFiles(list: KnowledgeUploadFile[]) {
     if (!selectedKB || list.length === 0 || !beginUpload()) return
+    setDocPage(1)
     setUploadQueue(list.map(({ file, sourcePath }) => ({ name: sourcePath || file.name, status: 'pending' })))
     let successCount = 0
     try {
@@ -594,14 +595,14 @@ export default function KnowledgePage({
         const expectedChannel = pickExpectedEngineLabel(file.name, selectedKB.parser_engine_rules)
         setUploadQueue((prev) =>
           prev.map((it, i) =>
-            i === idx ? { ...it, status: 'uploading', detail: `解析中（渠道：${expectedChannel}）...` } : it,
+            i === idx ? { ...it, status: 'uploading', detail: `上传中（渠道：${expectedChannel}）...` } : it,
           ),
         )
         try {
           const fd = new FormData()
           fd.append('file', file)
           if (sourcePath) fd.append('source_path', sourcePath)
-          const res = await fetch(`/api/v1/knowledge-bases/${selectedKB.id}/upload`, {
+          const res = await fetch(`/api/v1/knowledge-bases/${selectedKB.id}/upload?background=1`, {
             method: 'POST',
             headers: apiHeaders(),
             body: fd,
@@ -615,6 +616,12 @@ export default function KnowledgePage({
             )
           } else {
             successCount++
+            if (res.status === 202) {
+              setUploadQueue(prev => prev.map((it, i) => i === idx
+                ? { ...it, status: 'done', detail: '已上传，处理进度见文档列表' } : it))
+              void loadDocs(selectedKB.id).catch(() => {})
+              continue
+            }
             const chunkCnt = data.chunk_count ?? data.chunks ?? 0
             const imgCnt = data.images_count ?? data.images ?? 0
             const ch = describeParserChannel(data.parser_used || data.parser, data.parser_trace)
@@ -744,13 +751,13 @@ export default function KnowledgePage({
       for (const d of failed) {
         setReparsingDocId(d.id)
         try {
-          await apiJSON(`/api/v1/knowledge-bases/${selectedKB.id}/documents/${d.id}/reparse`, { method: 'POST' })
+          await apiJSON(`/api/v1/knowledge-bases/${selectedKB.id}/documents/${d.id}/reparse?retry=1`, { method: 'POST' })
           okCount++
         } catch {
           // continue remaining failed docs
         }
       }
-      notify(`已完成失败文档重试：成功恢复 ${okCount} / ${failed.length} 篇`)
+      notify(`已提交后台重试 ${okCount} / ${failed.length} 篇`)
       await loadDocs(selectedKB.id)
       refreshKBs()
     } finally {
@@ -759,10 +766,37 @@ export default function KnowledgePage({
     }
   }
 
+  function processingStatus(d: KBDocItem, fallback: boolean) {
+    if (d.status === 'pending' || d.status === 'indexing') {
+      return <Badge status="processing" text={d.status === 'pending' ? '排队中' : '后台处理中'} />
+    }
+    if (d.status === 'failed' || d.status === 'error') {
+      return (
+        <span onClick={e => e.stopPropagation()}>
+          <Badge status="error" text="处理失败" />
+          {isAdmin && d.object_key && (
+            <Button size="small" type="link" loading={reparsingDocId === d.id} onClick={() => reparseDoc(d)}>
+              重试
+            </Button>
+          )}
+        </span>
+      )
+    }
+    return <Badge status={fallback ? 'warning' : 'success'} text="已完成" />
+  }
+
   async function reparseDoc(doc: KBDocItem) {
     if (!selectedKB) return
     setReparsingDocId(doc.id)
     try {
+      if (doc.status === 'failed' || doc.status === 'error') {
+        await apiJSON(`/api/v1/knowledge-bases/${selectedKB.id}/documents/${doc.id}/reparse?retry=1`, { method: 'POST' })
+        notify('已使用原件提交后台重试')
+        await loadDocs(selectedKB.id)
+        return
+      }
+      if (doc.status === 'pending' || doc.status === 'indexing') return
+
       const res = await apiJSON<{
         parser: string
         parser_used?: string
@@ -1947,7 +1981,7 @@ export default function KnowledgePage({
                       />
                       <Dropdown menu={{ items: addDocMenuItems }} trigger={['click']} disabled={uploadingFile}>
                         <Button type="primary" loading={uploadingFile} icon={<Plus className="h-3.5 w-3.5" />}>
-                          {uploadingFile ? '解析入库中...' : '添加文档'}
+                          {uploadingFile ? '上传中...' : '添加文档'}
                         </Button>
                       </Dropdown>
                     </>
@@ -2106,9 +2140,9 @@ export default function KnowledgePage({
                     showIcon
                     title={
                       <span className="text-xs">
-                        正在后台解析并向量化{' '}
+                        正在排队或后台处理{' '}
                         <strong>{docs.filter((d) => d.status === 'indexing' || d.status === 'pending').length}</strong>{' '}
-                        篇文档，列表将每 4 秒自动刷新（旧版检索不中断）...
+                        篇文档，列表将每 4 秒自动刷新。已上传的文件刷新后会继续处理。
                       </span>
                     }
                   />
@@ -2228,14 +2262,14 @@ export default function KnowledgePage({
                                 )}
                               </div>
                               <div className="mt-3 flex items-center justify-between gap-2 border-t border-[#F0F1F3] pt-2.5 text-[11px]">
-                                <Badge status={ch.isFallback ? 'warning' : 'success'} text="已完成" />
+                                {processingStatus(d, ch.isFallback)}
                                 <Tooltip title={ch.tooltip}>
                                   <Tag
                                     color={ch.isFallback ? 'warning' : 'default'}
                                     variant="filled"
                                     className="m-0 max-w-[170px] truncate text-[10.5px]"
                                   >
-                                    {ch.label}
+                                    {d.parser_used === 'background' ? '后台任务' : ch.label}
                                   </Tag>
                                 </Tooltip>
                               </div>
@@ -2380,13 +2414,13 @@ export default function KnowledgePage({
                                   className="flex items-center gap-1.5 text-xs"
                                   title={`向量覆盖 ${d.vector_count}/${docSearchable}${d.parent_chunk_count ? `（含 ${d.parent_chunk_count} 父段落容器）` : ''}\n${ch.tooltip}`}
                                 >
-                                  <Badge status={ch.isFallback ? 'warning' : 'success'} text="已完成" />
+                                  {processingStatus(d, ch.isFallback)}
                                   <Tag
                                     color={ch.isFallback ? 'warning' : 'default'}
                                     variant="filled"
                                     className="m-0 text-[10px]"
                                   >
-                                    {ch.label}
+                                    {d.parser_used === 'background' ? '后台任务' : ch.label}
                                   </Tag>
                                 </div>
                                 <div className="mt-0.5 text-[10.5px] text-[#8F959E]">

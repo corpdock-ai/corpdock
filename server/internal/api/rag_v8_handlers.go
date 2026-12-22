@@ -1146,6 +1146,11 @@ func (s *Server) handleReparseKBDoc(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	docID := r.PathValue("docId")
+	if r.URL.Query().Get("retry") == "1" {
+		s.retryUpload(w, r, kbID, docID)
+		return
+	}
+
 	var reparseBody struct {
 		ParserEngine string `json:"parser_engine"`
 	}

@@ -944,6 +944,11 @@ func (s *Server) handleUploadKBFile(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if r.URL.Query().Get("background") == "1" {
+		s.queueUpload(w, r, kbID, cleanName, sourcePath, header.Header.Get("Content-Type"), rawBytes)
+		return
+	}
+
 	pgk, isPG := s.registry.Knowledge.(*drivers.PGKnowledgeEngine)
 	var md string
 	parserUsed := s.registry.Parser.Name()
