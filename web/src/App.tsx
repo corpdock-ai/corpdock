@@ -1,3 +1,4 @@
+import { rememberPage, restorePage, type DailyNavId } from './lib/workspacePage'
 import { WorkspaceMark } from './components/ui/WorkspaceMark'
 import { confirmAction } from './lib/confirmDialog'
 import { LayoutGrid, BookOpenText, Library, FolderClosed, Bot, CalendarClock, Blocks, ChevronRight } from 'lucide-react'
@@ -96,16 +97,6 @@ function PageLoader() {
     </div>
   )
 }
-
-type DailyNavId =
-  | 'chat'
-  | 'portal'
-  | 'knowledge'
-  | 'wiki'
-  | 'agents'
-  | 'artifacts'
-  | 'automations'
-  | 'toolbox'
 
 const DAILY_TITLES: Record<DailyNavId, string> = {
   chat: '新对话',
@@ -251,6 +242,16 @@ export default function App() {
     } catch {}
   }
 
+  const pendingReload = useRef(true)
+  useEffect(() => {
+    if (authChecking || authRequired || !currentUser || currentUser.status === 'disabled') return
+    rememberPage({
+      userId: currentUser.user_id, nav,
+      section: settingsOpen ? settingsSection : undefined,
+      sessionId: nav === 'chat' ? activeSidebarSessionId : undefined,
+    })
+  }, [authChecking, authRequired, currentUser, nav, settingsOpen, settingsSection, activeSidebarSessionId])
+
   async function loadGlobal() {
     setAuthDisabledMsg('')
     try {
@@ -337,6 +338,19 @@ export default function App() {
       if (chRes.status === 'fulfilled') setChannels(chRes.value.items || [])
       if (dpRes.status === 'fulfilled') setDepartments(dpRes.value.items || [])
       if (ssRes.status === 'fulfilled') setSessions(ssRes.value.items || [])
+      if (pendingReload.current && me?.user) {
+        pendingReload.current = false
+        const navigation = performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming | undefined
+        const page = restorePage(navigation?.type, history.state?.corpDockPage, me.user, workspacePrefs)
+        if (page) {
+          setNav(page.nav)
+          if (page.nav === 'chat' && page.sessionId && ssRes.status === 'fulfilled') {
+            const session = ssRes.value.items?.find(item => item.id === page.sessionId)
+            if (session) openRecentSession(session)
+          }
+          if (typeof page.section === 'string') openSettings(page.section)
+        }
+      }
       if (apRes.status === 'fulfilled') {
         const ap = apRes.value
         setPendingApprovalsCount(typeof ap.pending_count === 'number' ? ap.pending_count : (ap.items || []).length)
@@ -530,6 +544,7 @@ export default function App() {
         <LoginPage
           branding={branding}
           onLoggedIn={(user) => {
+            pendingReload.current = false
             setCurrentUser(user)
             setAuthRequired(false)
             setPersonaNonce((n) => n + 1)
