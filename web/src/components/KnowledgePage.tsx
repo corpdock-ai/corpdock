@@ -1,3 +1,4 @@
+import { useKnowledgeUploadQueue } from '../lib/useKnowledgeUploadQueue'
 import { confirmAction } from '../lib/confirmDialog'
 import { Suspense, lazy, useEffect, useRef, useState } from 'react'
 import { copyTextReliable } from '../lib/clipboard'
@@ -249,7 +250,6 @@ export default function KnowledgePage({
       setPendingJumpDoc(null)
     }
   }, [pendingJumpDoc, selectedKbId, docs])
-  const [uploadingFile, setUploadingFile] = useState(false)
   const [dragOverDocs, setDragOverDocs] = useState(false)
   const [docSearch, setDocSearch] = useState('')
   const [docTypeFilter, setDocTypeFilter] = useState<'all' | 'document' | 'faq'>('all')
@@ -340,18 +340,9 @@ export default function KnowledgePage({
     }
   }
 
-  const [uploadQueue, setUploadQueue] = useState<
-    Array<{
-      name: string
-      status: 'pending' | 'uploading' | 'done' | 'error'
-      detail?: string
-      fallback?: boolean
-      fallbackReason?: string
-    }>
-  >([])
+  const { uploadQueue, setUploadQueue, uploadingFile, beginUpload, endUpload } = useKnowledgeUploadQueue(selectedKbId)
   const fileInputRef = useRef<HTMLInputElement>(null)
   const folderInputRef = useRef<HTMLInputElement>(null)
-  const uploadInFlight = useRef(false)
   const zipImportInputRef = useRef<HTMLInputElement>(null)
   const [importingZip, setImportingZip] = useState(false)
   const [showPasteDoc, setShowPasteDoc] = useState(false)
@@ -499,8 +490,15 @@ export default function KnowledgePage({
     }
   }
 
+  const currentKb = useRef(selectedKbId)
+  currentKb.current = selectedKbId
+  const docLoadSequence = useRef(0)
+
   async function loadDocs(kbId: string) {
+    if (currentKb.current !== kbId) return
+    const request = ++docLoadSequence.current
     const res = await apiJSON<{ items: KBDocItem[] }>(`/api/v1/knowledge-bases/${kbId}/documents`)
+    if (request !== docLoadSequence.current || currentKb.current !== kbId) return
     const list = res.items || []
     setDocs(list)
     setSelectedDocIds((prev) => prev.filter((id) => list.some((d) => d.id === id)))
@@ -510,6 +508,11 @@ export default function KnowledgePage({
     refreshKBs().catch(() => {})
     loadPlugins().catch(() => {})
   }, [])
+
+  useEffect(() => {
+    setDocs([])
+    setSelectedDocIds([])
+  }, [selectedKbId])
 
   useEffect(() => {
     if (selectedKB) {
@@ -582,9 +585,7 @@ export default function KnowledgePage({
   }
 
   async function uploadFiles(list: KnowledgeUploadFile[]) {
-    if (!selectedKB || uploadInFlight.current || list.length === 0) return
-    uploadInFlight.current = true
-    setUploadingFile(true)
+    if (!selectedKB || list.length === 0 || !beginUpload()) return
     setUploadQueue(list.map(({ file, sourcePath }) => ({ name: sourcePath || file.name, status: 'pending' })))
     let successCount = 0
     try {
@@ -638,18 +639,19 @@ export default function KnowledgePage({
         }
       }
       if (successCount > 0) {
-        notify(`批量解析入库完成：成功 ${successCount}/${list.length} 份文件`)
+        if (currentKb.current === selectedKB.id) notify(`批量解析入库完成：成功 ${successCount}/${list.length} 份文件`)
         loadDocs(selectedKB.id)
         refreshKBs()
         onReloadGlobal?.()
       } else {
-        notify('文件解析失败，请查看队列中的错误提示')
+        if (currentKb.current === selectedKB.id) notify('文件解析失败，请查看队列中的错误提示')
       }
     } finally {
-      uploadInFlight.current = false
-      setUploadingFile(false)
-      if (fileInputRef.current) fileInputRef.current.value = ''
-      if (folderInputRef.current) folderInputRef.current.value = ''
+      endUpload()
+      if (currentKb.current === selectedKB.id) {
+        if (fileInputRef.current) fileInputRef.current.value = ''
+        if (folderInputRef.current) folderInputRef.current.value = ''
+      }
     }
   }
 
@@ -1849,7 +1851,7 @@ export default function KnowledgePage({
                 onDrop={(e) => {
                   e.preventDefault()
                   setDragOverDocs(false)
-                  if (uploadInFlight.current) return
+                  if (uploadingFile) return
                   void droppedKnowledgeFiles(e.dataTransfer).then(uploadFiles).catch(() => notify(t('kbFolder.readFailed')))
                 }}
               >
