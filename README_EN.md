@@ -23,6 +23,8 @@
   <a href="#public-benchmarks"><img alt="Benchmarks" src="https://img.shields.io/badge/Benchmarks-40%20Suites%20%C2%B7%202641%20Cases-0d9468?style=flat-square&labelColor=18181b"></a>
 </p>
 
+[First issues](https://github.com/corpdock-ai/corpdock/issues?q=is%3Aissue%20is%3Aopen%20label%3A%22good%20first%20issue%22%20no%3Aassignee%20-label%3A%22in%20progress%22) · [Help wanted](https://github.com/corpdock-ai/corpdock/issues?q=is%3Aissue%20is%3Aopen%20label%3A%22help%20wanted%22) · [Contributing](./CONTRIBUTING_EN.md) · [Discussions](https://github.com/corpdock-ai/corpdock/discussions)
+
 > **Stop pasting company secrets into personal ChatGPT / Codex accounts — and stop overpaying \$15k+/year for locked-in cloud enterprise AI seats.**
 >
 > **One modest 2–4 vCPU / 4–8 GB server + `docker compose up -d`** gives your team (<100 seats) a private enterprise AI Agent workbench in 3 minutes: **Feishu (Lark) + DingTalk + WeCom unified**, **Built-in RBAC MCP Server (`/api/v1/mcp`)**, **question answering over complex PDFs**, **79% real-world KV-cache hit rate**, **10 pluggable Go interfaces**, and **100% on-premise data & secrets**.
@@ -128,7 +130,7 @@ docker build -t corpdock/sandbox:latest ./sandbox
 make up          # or: docker compose up -d --build
 ```
 
-Open **[http://localhost:3000](http://localhost:3000)** → **Settings → Models** to add your API key (DeepSeek, Qwen, OpenAI, Claude, Gemini, or local Ollama). Run `make doctor` for a full health & readiness check, or `make smoke` for all **236** zero-residue E2E & security tests.
+Open **[http://localhost:3000](http://localhost:3000)** → **Settings → Models** to add your API key (DeepSeek, Qwen, OpenAI, Claude, Gemini, or local Ollama). Run `make doctor` for a full health & readiness check, and run `make smoke` only on an isolated test instance. It writes data and revokes test sessions.
 
 For full architecture, 34 built-in tools, API reference, and pluggable driver guides, see [ARCHITECTURE.md](./ARCHITECTURE.md), [docs/TOOLS.md](./docs/TOOLS.md), [docs/API.md](./docs/API.md), and the [Chinese README](./README.md).
 
@@ -137,6 +139,10 @@ For full architecture, 34 built-in tools, API reference, and pluggable driver gu
 - **[CorpDock (企坞)](https://github.com/corpdock-ai/corpdock)** — Lightweight self-hosted enterprise AI Agent workbench (`Go 1.26` · `React 19` · `pgvector` · `Docker Sandbox` · `MCP`)
 - **[DockBridge (坞桥)](https://github.com/corpdock-ai/dockbridge)** — 100% open-source, zero-hook Android Accessibility IM Gateway (`Native Kotlin` · `Go WebSocket Hub` · `WeCom`)
 - **[tencent-fde-tccp-prep](https://github.com/corpdock-ai/tencent-fde-tccp-prep)** — Open-source exam prep & mock testing platform for Tencent Cloud FDE / TCCP AI Certification (`React` · `Node.js 22` · `SQLite`)
+
+## Contributing
+
+Choose an [unclaimed first issue](https://github.com/corpdock-ai/corpdock/issues?q=is%3Aissue%20is%3Aopen%20label%3A%22good%20first%20issue%22%20no%3Aassignee%20-label%3A%22in%20progress%22) and share your approach, or [report a problem](https://github.com/corpdock-ai/corpdock/issues/new/choose). The [contributor guide](./CONTRIBUTING_EN.md) shows how to run a focused test and open a pull request. Thanks to all our [contributors](https://github.com/corpdock-ai/corpdock/graphs/contributors).
 
 ## License
 

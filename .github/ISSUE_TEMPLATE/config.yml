@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: 使用与部署答疑 / Setup and usage
+    url: https://github.com/corpdock-ai/corpdock/discussions/categories/q-a
+    about: 在讨论区提问 / Ask the community in Discussions
+  - name: 第一次贡献 / First contribution
+    url: "https://github.com/corpdock-ai/corpdock/issues?q=is%3Aissue%20is%3Aopen%20label%3A%22good%20first%20issue%22%20no%3Aassignee%20-label%3A%22in%20progress%22"
+    about: 从未认领的小任务开始 / Pick an unclaimed starter task

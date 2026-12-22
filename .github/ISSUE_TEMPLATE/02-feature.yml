@@ -1,0 +1,34 @@
+name: "功能建议 / Feature request"
+description: "描述要解决的问题 / Describe a use case"
+title: "[Feature] "
+labels: ["enhancement", "needs-triage"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        请先搜索已有问题。不要公开密钥、客户数据或未披露的安全问题细节。
+        Search existing issues first. Keep credentials, customer data and undisclosed security details private.
+  - type: textarea
+    id: problem
+    attributes:
+      label: "谁遇到了什么困难？ / Who is affected and how?"
+    validations:
+      required: true
+  - type: textarea
+    id: outcome
+    attributes:
+      label: "最小可用的改进 / Smallest useful change"
+    validations:
+      required: true
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: "如何判断改进有效？ / How would you verify it?"
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: "现有做法 / Current workaround"
+    validations:
+      required: false

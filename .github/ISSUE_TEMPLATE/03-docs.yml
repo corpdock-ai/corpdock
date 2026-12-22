@@ -1,0 +1,29 @@
+name: "文档改进 / Documentation"
+description: "说明哪一步不清晰 / Tell us where you got stuck"
+title: "[Docs] "
+labels: ["documentation", "needs-triage"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        请先搜索已有问题。不要公开密钥、客户数据或未披露的安全问题细节。
+        Search existing issues first. Keep credentials, customer data and undisclosed security details private.
+  - type: input
+    id: page
+    attributes:
+      label: "文档链接或路径 / Page URL or path"
+      placeholder: "README.md"
+    validations:
+      required: true
+  - type: textarea
+    id: section
+    attributes:
+      label: "章节和遇到的困难 / Section and problem"
+    validations:
+      required: true
+  - type: textarea
+    id: change
+    attributes:
+      label: "建议的示例或改法 / Suggested change or example"
+    validations:
+      required: false

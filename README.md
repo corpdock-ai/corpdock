@@ -23,6 +23,8 @@
   <a href="#公开评测集"><img alt="Built-in Benchmarks" src="https://img.shields.io/badge/Benchmarks-40%20Suites%20%C2%B7%202641%20Cases-0d9468?style=flat-square&labelColor=18181b"></a>
 </p>
 
+[新人可认领](https://github.com/corpdock-ai/corpdock/issues?q=is%3Aissue%20is%3Aopen%20label%3A%22good%20first%20issue%22%20no%3Aassignee%20-label%3A%22in%20progress%22) · [欢迎协助](https://github.com/corpdock-ai/corpdock/issues?q=is%3Aissue%20is%3Aopen%20label%3A%22help%20wanted%22) · [贡献指南](./CONTRIBUTING.md) · [社区讨论](https://github.com/corpdock-ai/corpdock/discussions)
+
 > **别再让员工把公司机密粘贴进个人 ChatGPT / Codex，也不用一年花十几万买被大厂锁死的云端商业版。**
 >
 > **一台 2核4G / 4核8G 普通小主机 + 一条 `docker compose up -d`**，3 分钟拥有属于自己公司的私有 AI 办公工作台：**飞书 / 钉钉 / 企业微信三端融合** · **内置 RBAC MCP Server（Cursor / Claude Code 直连）** · **复杂 PDF 解析与问答** · **实测 79% KV 缓存真省钱** · **全链路 10 大接口可插拔** · **数据与密钥 100% 留在企业内网**。
@@ -179,7 +181,7 @@ make up
 打开 **[http://localhost:3000](http://localhost:3000)**，点击右上角「设置 → 模型管理」填入任意模型 API Key（如 DeepSeek / 通义千问 / OpenAI）或填入内网 Ollama 地址，即可直接开始使用！
 
 > [!TIP]
-> 运行 `make doctor` 可一屏查看中文健康体检（版本、Go 运行态、10 大可插拔驱动、34 项工具、KV 缓存命中率、7 维合规评级、6 维企业就绪度与 6 容器状态）；运行 `make smoke` 可 5 秒完成 **236 项** 零残留全栈与安全自检。
+> 运行 `make doctor` 可一屏查看中文健康体检（版本、Go 运行态、10 大可插拔驱动、34 项工具、KV 缓存命中率、7 维合规评级、6 维企业就绪度与 6 容器状态）；仅在隔离测试实例运行 `make smoke`，它会写入数据并注销测试账号的会话。
 
 | 服务入口 | 默认地址 | 说明 |
 | --- | --- | --- |
@@ -399,16 +401,18 @@ cd web && npm install && npm run dev
 常用工程命令：
 
 ```bash
-make test       # 后端 gofmt + go vet + 全包 -race 单测 + 前端 131 项单测
+make test       # 后端 gofmt + go vet + 全包 -race 单测 + 前端单测
 make build-web  # TypeScript 类型校验与前端生产构建
 make doctor     # 中文 6 维就绪度、KV 缓存效率、7 维合规与 6 容器体检
-make smoke      # 236 项零残留端到端与安全冒烟回归
+make smoke      # 仅限已配置测试密码的隔离实例，会写入数据并注销会话
 make backup     # 一键导出 PG17 灾备包与 SHA-256 校验清单
 ```
 
 ### 贡献指南
 
-欢迎通过 [Issue](https://github.com/corpdock-ai/corpdock/issues) 提交建议与问题，或直接发起 Pull Request 共建社区（提交遵循 [Conventional Commits](https://www.conventionalcommits.org/)，PR 前请本地运行 `make test && make build-web`）。
+第一次提交 PR？从[尚未认领的任务](https://github.com/corpdock-ai/corpdock/issues?q=is%3Aissue%20is%3Aopen%20label%3A%22good%20first%20issue%22%20no%3Aassignee%20-label%3A%22in%20progress%22)选一条，留言说明思路。只想反馈问题也欢迎[提交报告](https://github.com/corpdock-ai/corpdock/issues/new/choose)。
+
+[贡献指南](./CONTRIBUTING.md)介绍了如何单独运行一个测试、提交变更和请求审核。感谢每一位[贡献者](https://github.com/corpdock-ai/corpdock/graphs/contributors)。
 
 ---
 
