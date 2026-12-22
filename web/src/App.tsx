@@ -64,7 +64,7 @@ import {
   logoutSession,
 } from './lib/api'
 import ChatWorkbench from './components/ChatWorkbench'
-import NotificationBell from './components/NotificationBell'
+import NotificationBell, { useWorkspaceNotifications } from './components/NotificationBell'
 import LanguageSwitcher from './components/LanguageSwitcher'
 import {
   DEFAULT_WORKSPACE_PREFS,
@@ -186,6 +186,7 @@ export default function App() {
   const [selectedSessionIds, setSelectedSessionIds] = useState<string[]>([])
   const [batchDeletingSessions, setBatchDeletingSessions] = useState(false)
   const [currentUser, setCurrentUser] = useState<AuthPrincipal | null>(null)
+  const notificationFeed = useWorkspaceNotifications(currentUser?.user_id, personaNonce + pendingApprovalsCount)
   const [changePwOpen, setChangePwOpen] = useState(false)
   const [pwBannerDismissed, setPwBannerDismissed] = useState(() => {
     try {
@@ -1101,7 +1102,7 @@ export default function App() {
               )}
 
               <NotificationBell
-                refreshSignal={personaNonce + pendingApprovalsCount}
+                feed={notificationFeed}
                 onNavigate={(targetNav) => {
                   if (targetNav === 'approvals') setApprovalsOpen(true)
                   else if (targetNav === 'executive') openSettings('executive')
@@ -1236,7 +1237,7 @@ export default function App() {
                       </Tag>
                     )}
                     <NotificationBell
-                      refreshSignal={personaNonce + pendingApprovalsCount}
+                      feed={notificationFeed}
                       onNavigate={(targetNav) => {
                         if (targetNav === 'approvals') setApprovalsOpen(true)
                         else if (targetNav === 'executive') openSettings('executive')

@@ -35,7 +35,7 @@ func (s *Server) handleExtractKBGraphV11(w http.ResponseWriter, r *http.Request)
 	mode := strings.TrimSpace(body.Mode)
 	if body.Async {
 		p := PrincipalFromContext(r.Context())
-		job, attached, err := s.startOrAttachAsyncJob(r.Context(), "graph_extract", kbID, p.DisplayName, "queued", "已在后台启动知识图谱抽取任务（刷新页面不影响执行）...")
+		job, attached, err := s.startOrAttachAsyncJob(r.Context(), "graph_extract", kbID, p.UserID, "queued", "已在后台启动知识图谱抽取任务（刷新页面不影响执行）...")
 		if err != nil {
 			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
 			return

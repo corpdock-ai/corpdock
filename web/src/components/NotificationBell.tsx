@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react'
-import { Badge, Button, Empty, Popover, Progress, Segmented, Tag, Tooltip } from 'antd'
+import { useEffect, useRef, useState } from 'react'
+import { notification, Badge, Button, Empty, Popover, Progress, Segmented, Tag, Tooltip } from 'antd'
 import {
   Activity,
   AlertTriangle,
@@ -42,7 +42,7 @@ interface AsyncJobItem {
 
 interface Props {
   onNavigate: (targetNav: string, targetId?: string) => void
-  refreshSignal?: number
+  feed: ReturnType<typeof useWorkspaceNotifications>
 }
 
 function relativeTime(iso: string): string {
@@ -57,6 +57,7 @@ function relativeTime(iso: string): string {
 
 function formatJobTypeLabel(jobType: string): { label: string; nav: string } {
   switch (jobType) {
+    case 'graph_extract':
     case 'graph_build':
       return { label: '知识图谱构建', nav: 'knowledge' }
     case 'wiki_generate':
@@ -70,53 +71,136 @@ function formatJobTypeLabel(jobType: string): { label: string; nav: string } {
   }
 }
 
-export default function NotificationBell({ onNavigate, refreshSignal = 0 }: Props) {
-  const [open, setOpen] = useState(false)
+export function useWorkspaceNotifications(userId: string | undefined, refreshSignal: number) {
   const [loading, setLoading] = useState(false)
-  const [unread, setUnread] = useState(0)
+  const [approvals, setApprovals] = useState(0)
   const [items, setItems] = useState<WorkspaceNotification[]>([])
   const [jobs, setJobs] = useState<AsyncJobItem[]>([])
-  const [tab, setTab] = useState<'all' | 'action' | 'jobs' | 'feed'>('all')
-
-  async function loadNotifications() {
-    setLoading(true)
-    try {
-      const [notifRes, jobsRes] = await Promise.all([
-        apiJSON<{ unread_count: number; items: WorkspaceNotification[] }>('/api/v1/notifications').catch(() => ({
-          unread_count: 0,
-          items: [],
-        })),
-        apiJSON<{ items: AsyncJobItem[] }>('/api/v1/jobs').catch(() => ({ items: [] })),
-      ])
-      setUnread(notifRes.unread_count || 0)
-      setItems(notifRes.items || [])
-      setJobs(jobsRes.items || [])
-    } catch {
-      // ignore transient errors
-    } finally {
-      setLoading(false)
+  const [uploadErrors, setUploadErrors] = useState<WorkspaceNotification[]>([])
+  const [failedUploads, setFailedUploads] = useState(0)
+  useEffect(() => {
+    setUploadErrors([])
+    setFailedUploads(0)
+    setItems([])
+    setJobs([])
+    setApprovals(0)
+    setUnseen(0)
+    tracker.current = null
+    if (!userId) return
+    function handleFailure(event: Event) {
+      const item = (event as CustomEvent<WorkspaceNotification>).detail
+      setFailedUploads(n => n + 1)
+      setUploadErrors(previous => [item, ...previous].slice(0, 20))
+      notification.error({ title: item.title, description: item.summary })
     }
+    window.addEventListener('corpdock:upload-error', handleFailure)
+    return () => window.removeEventListener('corpdock:upload-error', handleFailure)
+  }, [userId])
+  const [unseen, setUnseen] = useState(0)
+  const [revision, refresh] = useState(0)
+  const tracker = useRef<{user: string; seen: Set<string>; unread: Set<string>} | null>(null)
+
+  function markRead() {
+    setFailedUploads(0)
+    if (!tracker.current) return
+    tracker.current.unread.clear()
+    setUnseen(0)
+    persist(tracker.current)
   }
 
   useEffect(() => {
-    loadNotifications()
-  }, [refreshSignal])
-
-  useEffect(() => {
-    if (open) {
-      loadNotifications()
+    if (!userId) return
+    let stopped = false
+    let timer: number
+    async function poll() {
+      if (stopped || !userId) return
+      setLoading(true)
+      let delay = 15000
+      try {
+        const [feed, tasks] = await Promise.all([
+          apiJSON<{ unread_count: number; items: WorkspaceNotification[] }>('/api/v1/notifications'),
+          apiJSON<{ items: AsyncJobItem[] }>('/api/v1/jobs?summary=1'),
+        ])
+        if (stopped) return
+        const list = tasks.items || []
+        if (list.some(j => ['queued','running'].includes(j.status))) delay = 4000
+        const results = list.filter(j => ['completed','failed'].includes(j.status)).map(job => {
+          const meta = formatJobTypeLabel(job.job_type)
+          const failed = job.status === 'failed'
+          return {
+            id: 'job-' + job.id, kind: 'job', level: failed ? 'error' : 'success',
+            title: meta.label + (failed ? '失败' : '已完成'),
+            summary: failed ? '请在后台任务中查看失败原因' : job.message || '后台任务已完成',
+            created_at: job.finished_at || job.updated_at, target_nav: meta.nav, target_id: job.resource_id,
+          }
+        })
+        const merged = [...(feed.items || []), ...results]
+        const events = merged.filter(i => ['job','document','automation'].includes(i.kind) &&
+          ['success','error'].includes(i.level))
+        const ids = events.map(i => i.id + ':' + i.level)
+        if (tracker.current?.user !== userId) tracker.current = restoreTracker(userId, ids)
+        const state = tracker.current
+        const fresh = events.filter((_, index) => !state.seen.has(ids[index]))
+        for (const id of ids) {
+          if (!state.seen.has(id)) state.unread.add(id)
+          state.seen.add(id)
+        }
+        state.unread = new Set(ids.filter(id => state.unread.has(id)))
+        state.seen = new Set([...state.seen].slice(-500))
+        persist(state)
+        setUnseen(state.unread.size)
+        setItems(merged.sort((a,b) => Number(b.kind === 'approval') - Number(a.kind === 'approval') ||
+          Date.parse(b.created_at) - Date.parse(a.created_at)))
+        setApprovals(feed.unread_count || 0)
+        setJobs(list)
+        if (fresh.length) {
+          const failures = fresh.filter(i => i.level === 'error').length
+          notification[failures ? 'error' : 'success']({
+            title: fresh.length === 1 ? fresh[0].title : `后台任务结束 · 成功 ${fresh.length-failures} 项，失败 ${failures} 项`,
+            description: fresh.length === 1 ? fresh[0].summary : '点击右上角铃铛查看各项结果',
+            duration: 6,
+          })
+        }
+      } catch {
+        // Keep the last successful snapshot while offline.
+      } finally {
+        if (!stopped) {
+          setLoading(false)
+          timer = window.setTimeout(poll, delay)
+        }
+      }
     }
-  }, [open])
+    void poll()
+    return () => { stopped = true; window.clearTimeout(timer) }
+  }, [userId, refreshSignal, revision])
 
+  return { loading, unread: approvals + unseen + failedUploads, items: [...uploadErrors, ...items], jobs, markRead, reload: () => refresh(n => n + 1) }
+}
+
+function restoreTracker(user: string, baseline: string[]) {
+  try {
+    const raw = localStorage.getItem('corpdock:task-feed:' + user)
+    if (raw) {
+      const data = JSON.parse(raw)
+      return { user, seen: new Set<string>(data.seen), unread: new Set<string>(data.unread) }
+    }
+  } catch {}
+  return { user, seen: new Set(baseline), unread: new Set<string>() }
+}
+
+function persist(state: {user: string; seen: Set<string>; unread: Set<string>}) {
+  try {
+    localStorage.setItem('corpdock:task-feed:' + state.user, JSON.stringify({
+      seen: [...state.seen], unread: [...state.unread],
+    }))
+  } catch {}
+}
+
+export default function NotificationBell({ onNavigate, feed }: Props) {
+  const [open, setOpen] = useState(false)
+  const { loading, unread, items, jobs, reload, markRead } = feed
+  const [tab, setTab] = useState<'all' | 'action' | 'jobs' | 'feed'>('all')
   const runningJobs = jobs.filter((j) => j.status === 'running' || j.status === 'queued')
-
-  useEffect(() => {
-    if (!open || runningJobs.length === 0) return
-    const timer = setInterval(() => {
-      void loadNotifications()
-    }, 3000)
-    return () => clearInterval(timer)
-  }, [open, runningJobs.length])
 
   const actionCount = items.filter((x) => x.level === 'warning' || x.level === 'error').length
   const feedCount = items.filter((x) => x.level !== 'warning' && x.level !== 'error').length
@@ -141,7 +225,7 @@ export default function NotificationBell({ onNavigate, refreshSignal = 0 }: Prop
           )}
           {unread > 0 && (
             <Tag color="warning" variant="filled" className="m-0 text-[10.5px]">
-              {unread} 条待处理
+              {unread} 条提醒
             </Tag>
           )}
         </div>
@@ -151,7 +235,7 @@ export default function NotificationBell({ onNavigate, refreshSignal = 0 }: Prop
             size="small"
             aria-label="刷新通知"
             icon={<RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />}
-            onClick={loadNotifications}
+            onClick={reload}
           />
         </Tooltip>
       </div>
@@ -306,6 +390,7 @@ export default function NotificationBell({ onNavigate, refreshSignal = 0 }: Prop
         if (next && runningJobs.length > 0 && unread === 0) {
           setTab('jobs')
         }
+        if (next) { markRead(); reload() }
         setOpen(next)
       }}
       trigger="click"

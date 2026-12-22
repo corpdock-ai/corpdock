@@ -220,7 +220,7 @@ func (s *Server) handleGenerateWiki(w http.ResponseWriter, r *http.Request) {
 	_ = json.NewDecoder(r.Body).Decode(&body)
 	if body.Async {
 		p := PrincipalFromContext(r.Context())
-		job, attached, err := s.startOrAttachAsyncJob(r.Context(), "wiki_generate", spaceID, p.DisplayName, "queued", "已在后台启动 Living Wiki 合成任务（刷新页面不影响执行）...")
+		job, attached, err := s.startOrAttachAsyncJob(r.Context(), "wiki_generate", spaceID, p.UserID, "queued", "已在后台启动 Living Wiki 合成任务（刷新页面不影响执行）...")
 		if err != nil {
 			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
 			return

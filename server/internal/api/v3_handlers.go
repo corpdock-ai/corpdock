@@ -1093,7 +1093,7 @@ func (s *Server) handleReindexKBs(w http.ResponseWriter, r *http.Request) {
 			resID = "all"
 		}
 		p := PrincipalFromContext(r.Context())
-		job, attached, err := s.startOrAttachAsyncJob(r.Context(), "kb_reindex", resID, p.DisplayName, "reindexing", "正在后台重算知识库 1024 维语义向量（刷新页面不中断）...")
+		job, attached, err := s.startOrAttachAsyncJob(r.Context(), "kb_reindex", resID, p.UserID, "reindexing", "正在后台重算知识库 1024 维语义向量（刷新页面不中断）...")
 		if err != nil {
 			writeJSON(w, http.StatusInternalServerError, map[string]any{"ok": false, "error": err.Error()})
 			return

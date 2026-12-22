@@ -638,13 +638,18 @@ export default function KnowledgePage({
           )
         }
       }
+      if (successCount < list.length) {
+        window.dispatchEvent(new CustomEvent('corpdock:upload-error', { detail: {
+          id: 'upload-' + Date.now(), kind: 'document', level: 'error',
+          title: `上传失败 · ${selectedKB.name}`,
+          summary: `${list.length} 个文件中有 ${list.length - successCount} 个失败，请查看上传队列`,
+          created_at: new Date().toISOString(), target_nav: 'knowledge', target_id: selectedKB.id,
+        } }))
+      }
       if (successCount > 0) {
-        if (currentKb.current === selectedKB.id) notify(`批量解析入库完成：成功 ${successCount}/${list.length} 份文件`)
         loadDocs(selectedKB.id)
         refreshKBs()
         onReloadGlobal?.()
-      } else {
-        if (currentKb.current === selectedKB.id) notify('文件解析失败，请查看队列中的错误提示')
       }
     } finally {
       endUpload()

@@ -186,13 +186,19 @@ func (s *Server) handleListAsyncJobs(w http.ResponseWriter, r *http.Request) {
 	if status != "" {
 		add("status = ?", status)
 	}
+	resultColumn := "COALESCE(result_json, '{}'::jsonb)"
+	orderColumn := "started_at"
+	if q.Get("summary") == "1" {
+		resultColumn = "'{}'::jsonb"
+		orderColumn = "updated_at"
+	}
 	rows, err := s.store.Pool.Query(r.Context(), `
 		SELECT id, job_type, resource_id, status, progress_pct, stage, message,
-		       COALESCE(result_json, '{}'::jsonb), COALESCE(error, ''), COALESCE(created_by, ''),
+		       `+resultColumn+`, COALESCE(error, ''), COALESCE(created_by, ''),
 		       started_at, finished_at, updated_at
 		FROM async_jobs
 		WHERE `+strings.Join(conds, " AND ")+`
-		ORDER BY started_at DESC
+		ORDER BY `+orderColumn+` DESC
 		LIMIT 30
 	`, args...)
 	if err != nil {

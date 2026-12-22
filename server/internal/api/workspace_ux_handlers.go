@@ -372,37 +372,35 @@ func (s *Server) handleListNotifications(w http.ResponseWriter, r *http.Request)
 		}
 
 		// 3. Recently indexed documents visible to this employee
-		var qDocs string
+		qDocs := `
+			SELECT d.id, d.kb_id, k.name, d.filename, d.chunk_count, d.status,
+			       COALESCE(d.processing_finished_at, d.created_at)
+			FROM kb_documents d JOIN knowledge_bases k ON k.id = d.kb_id
+			WHERE d.status IN ('indexed','failed','error')`
 		var docArgs []any
-		if p.IsSuperAdmin() {
-			qDocs = `
-				SELECT d.id, d.kb_id, COALESCE(k.name,'知识库'), d.filename, d.chunk_count, d.created_at
-				FROM kb_documents d
-				JOIN knowledge_bases k ON k.id = d.kb_id
-				ORDER BY d.created_at DESC LIMIT 6
-			`
-		} else {
-			qDocs = `
-				SELECT d.id, d.kb_id, COALESCE(k.name,'知识库'), d.filename, d.chunk_count, d.created_at
-				FROM kb_documents d
-				JOIN knowledge_bases k ON k.id = d.kb_id
-				WHERE k.allowed_dept_ids && $1::text[]
-				ORDER BY d.created_at DESC LIMIT 6
-			`
+		if !p.IsSuperAdmin() {
+			qDocs += ` AND k.allowed_dept_ids && $1::text[]`
 			docArgs = []any{p.DeptChain}
 		}
+		qDocs += ` ORDER BY COALESCE(d.processing_finished_at, d.created_at) DESC, d.id LIMIT 50`
 		if rows, err := s.store.Pool.Query(ctx, qDocs, docArgs...); err == nil {
 			for rows.Next() {
-				var docID, kbID, kbName, fn string
+				var docID, kbID, kbName, fn, status string
 				var chunks int
 				var ts time.Time
-				if rows.Scan(&docID, &kbID, &kbName, &fn, &chunks, &ts) == nil {
+				if rows.Scan(&docID, &kbID, &kbName, &fn, &chunks, &status, &ts) == nil {
+					level, title := "success", "文档切片完成"
+					summary := fmt.Sprintf("《%s》已入库，共 %d 个切片", fn, chunks)
+					if status != "indexed" {
+						level, title = "error", "文档处理失败"
+						summary = fmt.Sprintf("《%s》处理失败，请到知识库查看详情", fn)
+					}
 					items = append(items, NotificationItem{
-						ID:        "notif-doc-" + docID,
+						ID:        fmt.Sprintf("notif-doc-%s-%d", docID, ts.UnixMicro()),
 						Kind:      "document",
-						Level:     "info",
-						Title:     fmt.Sprintf("资料已入库 · %s", kbName),
-						Summary:   fmt.Sprintf("《%s》已完成解析，共整理 %d 段可检索内容", fn, chunks),
+						Level:     level,
+						Title:     title + " · " + kbName,
+						Summary:   summary,
 						CreatedAt: ts,
 						TargetNav: "knowledge",
 						TargetID:  kbID,
