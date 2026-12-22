@@ -1,3 +1,4 @@
+import { confirmAction } from '../lib/confirmDialog'
 import { Suspense, lazy, useEffect, useRef, useState } from 'react'
 import { copyTextReliable } from '../lib/clipboard'
 import { droppedKnowledgeFiles, selectedKnowledgeFiles, type KnowledgeUploadFile } from '../lib/knowledgeUpload'
@@ -695,9 +696,17 @@ export default function KnowledgePage({
     }
   }
 
-  async function deleteDoc(docId: string) {
-    if (!selectedKB) return
+  async function deleteDoc({ id: docId, filename }: KBDocItem) {
+    if (!selectedKB || !isAdmin) return
     try {
+      const confirmed = await confirmAction({
+        title: '确认删除文档？',
+        content: `将删除「${filename}」及其所有切片。此操作不可撤销。`,
+        okText: '确认删除',
+        cancelText: '取消',
+        danger: true,
+      })
+      if (!confirmed) return
       await apiJSON(`/api/v1/knowledge-bases/${selectedKB.id}/documents/${docId}`, { method: 'DELETE' })
       notify('文档及其切片与对象存储归档已删除')
       loadDocs(selectedKB.id)
@@ -2200,7 +2209,7 @@ export default function KnowledgePage({
                                         icon: <Trash2 className="h-3.5 w-3.5" />,
                                         danger: true,
                                         dividerBefore: true,
-                                        onClick: () => deleteDoc(d.id),
+                                        onClick: () => deleteDoc(d),
                                       },
                                     ]}
                                   />
@@ -2452,7 +2461,7 @@ export default function KnowledgePage({
                                       icon: <Trash2 className="h-3.5 w-3.5" />,
                                       danger: true,
                                       dividerBefore: true,
-                                      onClick: () => deleteDoc(d.id),
+                                      onClick: () => deleteDoc(d),
                                     },
                                   ]}
                                 />
