@@ -1,3 +1,8 @@
+> **[Try the CorpDock admin console →](https://corpdock.43-153-62-27.sslip.io:80/)**<br>
+> Enter a phone number or WeChat ID. Your name is optional. Select **Start free trial** to create a trial account and open the dashboard.<br>
+> No username, password, or verification code is required. You can skip **Admin sign-in**.<br>
+> The 7-day trial includes 20 sample replies. Use sample data only. Keep real API keys and confidential files out of the demo.
+
 <p align="center">
   <a href="https://github.com/corpdock-ai/corpdock">
     <img src="./docs/images/readme/hero-cn.svg" alt="CorpDock — Lightweight Open-Source Self-Hosted Enterprise AI Agent Workbench with 10 Pluggable Interfaces, Multi-LLM Support, 79% KV-Cache Hit Rate, Offline Docker Sandbox, and Feishu/DingTalk/WeCom Integration" width="100%">

@@ -1,3 +1,8 @@
+> **[在线体验企坞管理后台 →](https://corpdock.43-153-62-27.sslip.io:80/)**<br>
+> **登录方式**　填写手机号或微信号，称呼选填。点击「立即体验」，系统自动创建体验账号，直接进入经营驾驶舱。<br>
+> **账号密码**　无需用户名、密码或验证码，也不用点「管理员登录」。<br>
+> 每人可体验 7 天，含 20 次示例对话。请使用演示数据，勿填写真实 API Key 或上传敏感文件。
+
 <p align="center">
   <a href="https://github.com/corpdock-ai/corpdock">
     <img src="./docs/images/readme/hero-cn.svg" alt="CorpDock 企坞：面向 100 人以下中小企业的轻量开源企业级 AI Agent 办公工作台，单机 Docker 3 分钟部署，融合知识库、断网沙箱、MCP 与飞书/钉钉/企业微信三端办公群" width="100%">
