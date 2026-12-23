@@ -189,7 +189,11 @@ func (s *Server) handleListAsyncJobs(w http.ResponseWriter, r *http.Request) {
 	resultColumn := "COALESCE(result_json, '{}'::jsonb)"
 	orderColumn := "started_at"
 	if q.Get("summary") == "1" {
-		resultColumn = "'{}'::jsonb"
+		// Keep the bell lightweight. Only include the two counts shown for a finished graph.
+		resultColumn = `CASE WHEN job_type IN ('graph_extract','graph_build') AND status='completed'
+			THEN jsonb_build_object('entities_count', result_json->'entities_count',
+			                        'relations_count', result_json->'relations_count')
+			ELSE '{}'::jsonb END`
 		orderColumn = "updated_at"
 	}
 	rows, err := s.store.Pool.Query(r.Context(), `

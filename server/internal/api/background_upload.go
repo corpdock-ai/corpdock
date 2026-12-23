@@ -54,7 +54,7 @@ func isConstraintFailure(err error) bool {
 }
 
 func (s *Server) retryUpload(w http.ResponseWriter, r *http.Request, kb, id string) {
-	tag, err := s.store.Pool.Exec(r.Context(), `UPDATE kb_documents SET status='pending',upload_lease_until=now()
+	tag, err := s.store.Pool.Exec(r.Context(), `UPDATE kb_documents SET status='pending',upload_lease_until=now(),parser_trace=COALESCE(parser_trace,'{}'::jsonb)-'processing_error'
  WHERE kb_id=$1 AND id=$2 AND status IN ('failed','error') AND object_key<>''`, kb, id)
 	if err != nil {
 		writeJSON(w, 500, map[string]string{"error": "重试失败"})
@@ -100,6 +100,25 @@ func StartUploadWorkers(ctx context.Context, store *db.Store, reg *core.Registry
 	}
 }
 
+var (
+	errUploadEmpty = errors.New("no text or images")
+	errUploadParse = errors.New("unable to parse original")
+)
+
+// Return only stable codes to the UI. Parser errors can contain internal details.
+func uploadProblem(err error) string {
+	switch {
+	case errors.Is(err, context.DeadlineExceeded):
+		return "timeout"
+	case errors.Is(err, errUploadEmpty):
+		return "empty"
+	case errors.Is(err, errUploadParse):
+		return "parse"
+	default:
+		return "processing"
+	}
+}
+
 func (t uploadTask) run(parent context.Context, store *db.Store, reg *core.Registry) {
 	ctx, cancel := context.WithTimeout(parent, 30*time.Minute)
 	defer cancel()
@@ -118,8 +137,9 @@ func (t uploadTask) run(parent context.Context, store *db.Store, reg *core.Regis
 		if parent.Err() != nil {
 			status = "pending"
 		}
-		_, e := store.Pool.Exec(cleanup, `UPDATE kb_documents SET status=$3,upload_lease_until=now()
- WHERE id=$1 AND upload_lease_until=$2 AND status='indexing'`, t.id, t.lease, status)
+		_, e := store.Pool.Exec(cleanup, `UPDATE kb_documents SET status=$3,upload_lease_until=now(),
+ parser_trace=CASE WHEN $3='failed' THEN COALESCE(parser_trace,'{}'::jsonb) || jsonb_build_object('processing_error',$4::text) ELSE parser_trace END
+ WHERE id=$1 AND upload_lease_until=$2 AND status='indexing'`, t.id, t.lease, status, uploadProblem(err))
 		if e != nil {
 			log.Printf("upload status %s: %v", t.id, e)
 		}
@@ -159,17 +179,17 @@ func (t uploadTask) process(ctx context.Context, store *db.Store, reg *core.Regi
 			EnableASR: audio.Enabled, ASRModelID: audio.ASRModelID, ASRLanguage: audio.Language, ASRPrompt: audio.Prompt,
 		})
 		if e != nil {
-			return e
+			return fmt.Errorf("%w: %w", errUploadParse, e)
 		}
 		md, images, parser, trace = result.Markdown, result.Images, result.EngineUsed, result.Trace
 	} else {
 		md, err = reg.Parser.ParseToMarkdown(ctx, t.name, bytes.NewReader(raw))
 		if err != nil {
-			return err
+			return fmt.Errorf("%w: %w", errUploadParse, err)
 		}
 	}
 	if strings.TrimSpace(md) == "" && len(images) == 0 {
-		return errors.New("no text or images")
+		return errUploadEmpty
 	}
 	data, err := json.Marshal(trace)
 	if err != nil {

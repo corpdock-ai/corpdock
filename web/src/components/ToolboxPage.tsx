@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { visibleToolboxTab, type ToolboxTab } from '../lib/workspacePage'
 import { Segmented } from 'antd'
 import { Database, FlaskConical, Plug, Puzzle, Terminal } from 'lucide-react'
 import { DepartmentItem, KBItem, SkillItem } from '../lib/api'
@@ -11,7 +11,8 @@ import SkillsPage from './SkillsPage'
 interface Props {
   departments: DepartmentItem[]
   kbs: KBItem[]
-  initialTab?: 'skills' | 'connectors' | 'datasources' | 'evals' | 'commands'
+  tab: ToolboxTab
+  onTabChange: (tab: ToolboxTab) => void
   currentUserRole?: string
   onReloadGlobal: () => void
   onTrySkill?: (skill: SkillItem) => void
@@ -20,16 +21,14 @@ interface Props {
 export default function ToolboxPage({
   departments,
   kbs,
-  initialTab = 'skills',
+  tab,
+  onTabChange,
   currentUserRole,
   onReloadGlobal,
   onTrySkill,
 }: Props) {
   const isAdmin = !currentUserRole || currentUserRole === 'super_admin' || currentUserRole === 'dept_admin'
-  const [tab, setTab] = useState<'skills' | 'connectors' | 'datasources' | 'evals' | 'commands'>(
-    !isAdmin && initialTab === 'evals' ? 'skills' : initialTab,
-  )
-  const effectiveTab = !isAdmin && tab === 'evals' ? 'skills' : tab
+  const effectiveTab = visibleToolboxTab(tab, currentUserRole)
 
   const tabItems = [
     {
@@ -91,7 +90,7 @@ export default function ToolboxPage({
       <div className="dock-tools overflow-x-auto border-b border-black/[0.07] bg-white px-7 py-3">
         <Segmented
           value={effectiveTab}
-          onChange={(key) => setTab(key as typeof tab)}
+          onChange={(key) => onTabChange(visibleToolboxTab(String(key), currentUserRole))}
           options={tabItems.map(({ key, label }) => ({ value: key, label }))}
         />
       </div>

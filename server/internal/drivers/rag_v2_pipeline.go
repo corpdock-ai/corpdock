@@ -1047,18 +1047,23 @@ func resolveParentHitsWithMeta(hits []RankedHit, extraMap map[string]chunkResolv
 
 // resolveEmbeddingForKB respects the KB's dedicated embedding_model_id before falling back to global default.
 func (p *PGKnowledgeEngine) resolveEmbeddingForKB(ctx context.Context, kbCfg KBFullConfig) core.EmbeddingProvider {
-	if p != nil && p.store != nil && p.vault != nil && strings.TrimSpace(kbCfg.EmbeddingModelID) != "" {
+	if strings.TrimSpace(kbCfg.EmbeddingModelID) != "" {
+		// An explicit model binding must not send private text to a fallback provider.
+		if p == nil || p.store == nil || p.vault == nil {
+			return nil
+		}
 		var baseURL, encKey, modelID string
 		var dims int
 		err := p.store.Pool.QueryRow(ctx, `
 			SELECT base_url, api_key_encrypted, model_id, COALESCE(NULLIF(dimensions,0),1024)
-			FROM model_providers WHERE id=$1 AND enabled=TRUE
+			FROM model_providers WHERE id=$1 AND enabled=TRUE AND model_type='embedding'
 		`, strings.TrimSpace(kbCfg.EmbeddingModelID)).Scan(&baseURL, &encKey, &modelID, &dims)
 		if err == nil && encKey != "" {
 			if dec, dErr := p.vault.Decrypt(encKey); dErr == nil && dec != "" {
 				return &OpenAICompatEmbedding{BaseURL: baseURL, APIKey: dec, Model: modelID, Dims: dims}
 			}
 		}
+		return nil
 	}
 	return p.resolveEmbedding(ctx)
 }

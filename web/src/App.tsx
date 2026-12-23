@@ -1,6 +1,8 @@
-import { rememberPage, restorePage, type DailyNavId } from './lib/workspacePage'
+import { KnowledgeUploadProvider } from './lib/useKnowledgeUploadQueue'
+import { useI18n } from './i18n/I18nProvider'
+import { rememberPage, restorePage, type DailyNavId, type ToolboxTab, visibleToolboxTab, type WikiLocation, type KnowledgeLocation, type KnowledgeTab, visibleKnowledgeLocation } from './lib/workspacePage'
 import { WorkspaceMark } from './components/ui/WorkspaceMark'
-import { confirmAction } from './lib/confirmDialog'
+import { useConfirmAction } from './lib/confirmDialog'
 import { LayoutGrid, BookOpenText, Library, FolderClosed, Bot, CalendarClock, Blocks, ChevronRight } from 'lucide-react'
 import { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react'
 import {
@@ -122,6 +124,8 @@ function loadLocalPrefs(): WorkspaceModulePrefs {
 }
 
 export default function App() {
+  const confirmAction = useConfirmAction()
+  const { t } = useI18n()
   const { setAccentHex } = useThemeAccent()
 
   // Standalone Read-Only Shared Report Route (/share/<token>)
@@ -157,12 +161,19 @@ export default function App() {
   const [onboardingOpen, setOnboardingOpen] = useState(false)
   const [shortcutsOpen, setShortcutsOpen] = useState(false)
   const [copilotOpen, setCopilotOpen] = useState(false)
+  const [toolboxTab, setToolboxTab] = useState<ToolboxTab>('skills')
+  const [wikiLocation, setWikiLocation] = useState<WikiLocation>()
+  const [knowledgeLocation, setKnowledgeLocation] = useState<KnowledgeLocation>()
   const [jumpTarget, setJumpTarget] = useState<{
     kbId?: string
+    kbTab?: KnowledgeTab
+    kbPagination?: KnowledgeLocation['pagination']
+    focusDocId?: string
     docId?: string
     highlightQuery?: string
     agentId?: string
     wikiPageId?: string
+    wikiSpaceId?: string
   } | null>(null)
   const [pendingApprovalsCount, setPendingApprovalsCount] = useState(0)
 
@@ -186,7 +197,7 @@ export default function App() {
   const [selectedSessionIds, setSelectedSessionIds] = useState<string[]>([])
   const [batchDeletingSessions, setBatchDeletingSessions] = useState(false)
   const [currentUser, setCurrentUser] = useState<AuthPrincipal | null>(null)
-  const notificationFeed = useWorkspaceNotifications(currentUser?.user_id, personaNonce + pendingApprovalsCount)
+  const notificationFeed = useWorkspaceNotifications(currentUser?.user_id, personaNonce + pendingApprovalsCount, kbs)
   const [changePwOpen, setChangePwOpen] = useState(false)
   const [pwBannerDismissed, setPwBannerDismissed] = useState(() => {
     try {
@@ -248,10 +259,13 @@ export default function App() {
     if (authChecking || authRequired || !currentUser || currentUser.status === 'disabled') return
     rememberPage({
       userId: currentUser.user_id, nav,
+      toolboxTab: nav === 'toolbox' ? visibleToolboxTab(toolboxTab, currentUser.role) : undefined,
+      wiki: nav === 'wiki' ? wikiLocation : undefined,
+      knowledge: nav === 'knowledge' ? knowledgeLocation : undefined,
       section: settingsOpen ? settingsSection : undefined,
       sessionId: nav === 'chat' ? activeSidebarSessionId : undefined,
     })
-  }, [authChecking, authRequired, currentUser, nav, settingsOpen, settingsSection, activeSidebarSessionId])
+  }, [authChecking, authRequired, currentUser, nav, settingsOpen, settingsSection, activeSidebarSessionId, knowledgeLocation, wikiLocation, toolboxTab])
 
   async function loadGlobal() {
     setAuthDisabledMsg('')
@@ -345,6 +359,18 @@ export default function App() {
         const page = restorePage(navigation?.type, history.state?.corpDockPage, me.user, workspacePrefs)
         if (page) {
           setNav(page.nav)
+          if (page.nav === 'toolbox') setToolboxTab(visibleToolboxTab(page.toolboxTab, me.user.role))
+          if (page.nav === 'wiki' && page.wiki?.spaceId) {
+            setWikiLocation(page.wiki)
+            setJumpTarget({ wikiSpaceId: page.wiki.spaceId, wikiPageId: page.wiki.pageId })
+          }
+          if (page.nav === 'knowledge' && kbRes.status === 'fulfilled') {
+            const location = visibleKnowledgeLocation(page.knowledge, kbRes.value.items || [])
+            if (location) {
+              setKnowledgeLocation(location)
+              setJumpTarget({ kbId: location.id, kbTab: location.tab, kbPagination: location.pagination })
+            }
+          }
           if (page.nav === 'chat' && page.sessionId && ssRes.status === 'fulfilled') {
             const session = ssRes.value.items?.find(item => item.id === page.sessionId)
             if (session) openRecentSession(session)
@@ -407,6 +433,7 @@ export default function App() {
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
+      if (e.defaultPrevented || e.isComposing || e.repeat) return
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault()
         setCmdkOpen((v) => !v)
@@ -433,6 +460,22 @@ export default function App() {
     setMobileNavOpen(false)
     setSettingsSection(sec)
     setSettingsOpen(true)
+  }
+
+  function navigateNotification(target: string, resourceId?: string, jobType?: string, documentId?: string) {
+    if (target === 'approvals') return setApprovalsOpen(true)
+    if (target === 'executive' || target === 'credentials' || target === 'api_gateway' || target === 'models') {
+      return openSettings(target)
+    }
+    if (target === 'knowledge' || target === 'automations' || target === 'wiki' || target === 'benchmarks') {
+      setActiveSidebarSessionId('')
+      const graph = jobType === 'graph_extract' || jobType === 'graph_build'
+      setJumpTarget(target === 'knowledge' && resourceId
+        ? { kbId: resourceId, kbTab: graph ? 'graph' : 'docs', focusDocId: documentId }
+        : target === 'wiki' && resourceId ? { wikiSpaceId: resourceId } : null)
+      if (target === 'benchmarks') setToolboxTab('evals')
+      setNav(target === 'benchmarks' ? 'toolbox' : target)
+    }
   }
 
   function startNewChat() {
@@ -1051,6 +1094,7 @@ export default function App() {
 
   return (
     <div className="flex h-screen w-screen overflow-hidden bg-[#F7F8FA] text-[#1F2329]">
+      {notificationFeed.holder}
       {/* Desktop Left Sidebar */}
       <aside
         inert={settingsOpen}
@@ -1103,20 +1147,7 @@ export default function App() {
 
               <NotificationBell
                 feed={notificationFeed}
-                onNavigate={(targetNav) => {
-                  if (targetNav === 'approvals') setApprovalsOpen(true)
-                  else if (targetNav === 'executive') openSettings('executive')
-                  else if (targetNav === 'credentials') openSettings('credentials')
-                  else if (targetNav === 'api_gateway') openSettings('api_gateway')
-                  else if (targetNav === 'models') openSettings('models')
-                  else if (targetNav === 'benchmarks') {
-                    setActiveSidebarSessionId('')
-                    setNav('toolbox')
-                  } else if (targetNav === 'automations' || targetNav === 'knowledge' || targetNav === 'wiki') {
-                    setActiveSidebarSessionId('')
-                    setNav(targetNav as DailyNavId)
-                  }
-                }}
+                onNavigate={navigateNotification}
               />
 
               {isAdmin && (
@@ -1191,7 +1222,7 @@ export default function App() {
             closable
             type="warning"
             className="py-1.5 text-[12.5px]"
-            title="当前账号正在使用系统初始/重置密码，建议修改为个人专属密码以保障安全"
+            title={t('pw.banner')}
             onClose={() => {
               setPwBannerDismissed(true)
               try {
@@ -1200,7 +1231,7 @@ export default function App() {
             }}
             action={
               <Button size="small" onClick={() => setChangePwOpen(true)}>
-                修改密码
+                {t('pw.change')}
               </Button>
             }
           />
@@ -1208,7 +1239,8 @@ export default function App() {
 
         {/* Main Workspace Canvas */}
         <main data-workspace={nav} key={personaNonce} className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden">
-          <Suspense fallback={<PageLoader />}>
+          <KnowledgeUploadProvider key={currentUser.user_id}>
+            <Suspense fallback={<PageLoader />}>
             {nav === 'chat' && (
               <ChatWorkbench
                 agents={agents}
@@ -1238,20 +1270,7 @@ export default function App() {
                     )}
                     <NotificationBell
                       feed={notificationFeed}
-                      onNavigate={(targetNav) => {
-                        if (targetNav === 'approvals') setApprovalsOpen(true)
-                        else if (targetNav === 'executive') openSettings('executive')
-                        else if (targetNav === 'credentials') openSettings('credentials')
-                        else if (targetNav === 'api_gateway') openSettings('api_gateway')
-                        else if (targetNav === 'models') openSettings('models')
-                        else if (targetNav === 'benchmarks') {
-                          setActiveSidebarSessionId('')
-                          setNav('toolbox')
-                        } else if (targetNav === 'automations' || targetNav === 'knowledge' || targetNav === 'wiki') {
-                          setActiveSidebarSessionId('')
-                          setNav(targetNav as DailyNavId)
-                        }
-                      }}
+                      onNavigate={navigateNotification}
                     />
                     {isAdmin && (
                       <Badge count={pendingApprovalsCount} size="small" offset={[-2, 2]}>
@@ -1310,6 +1329,10 @@ export default function App() {
                 departments={departments}
                 currentUserRole={currentUser?.role}
                 initialKbId={jumpTarget?.kbId}
+                initialKbTab={jumpTarget?.kbTab}
+                initialPagination={jumpTarget?.kbPagination}
+                initialFocusDocId={jumpTarget?.focusDocId}
+                onLocationChange={setKnowledgeLocation}
                 initialDocId={jumpTarget?.docId}
                 initialHighlightQuery={jumpTarget?.highlightQuery}
                 onConsumedInitial={() => setJumpTarget(null)}
@@ -1320,7 +1343,9 @@ export default function App() {
             {nav === 'wiki' && (
               <WikiPage
                 kbs={kbs}
+                initialSpaceId={jumpTarget?.wikiSpaceId}
                 initialPageId={jumpTarget?.wikiPageId}
+                onLocationChange={setWikiLocation}
                 onConsumedInitial={() => setJumpTarget(null)}
                 onAskAboutPage={(_title, prompt) => {
                   setActiveSidebarSessionId('')
@@ -1381,6 +1406,8 @@ export default function App() {
 
             {nav === 'toolbox' && (
               <ToolboxPage
+                tab={toolboxTab}
+                onTabChange={setToolboxTab}
                 departments={departments}
                 kbs={kbs}
                 currentUserRole={currentUser?.role}
@@ -1395,7 +1422,8 @@ export default function App() {
                 }}
               />
             )}
-          </Suspense>
+            </Suspense>
+          </KnowledgeUploadProvider>
         </main>
       </div>
 
@@ -1592,9 +1620,10 @@ export default function App() {
                 setJumpTarget({ agentId: hit.id })
                 setNav('agents')
               } else if (hit.kind === 'wiki_page') {
-                setJumpTarget({ wikiPageId: hit.id })
+                setJumpTarget({ wikiPageId: hit.id, wikiSpaceId: String(hit.meta?.space_id || '') })
                 setNav('wiki')
               } else if (hit.kind === 'skill') {
+                setToolboxTab('skills')
                 setNav('toolbox')
               } else if (hit.kind === 'artifact') {
                 setNav('artifacts')

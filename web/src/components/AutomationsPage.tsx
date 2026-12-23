@@ -1,6 +1,7 @@
+import { useI18n } from '../i18n/I18nProvider'
 import { useEffect, useState } from 'react'
 import { copyTextReliable } from '../lib/clipboard'
-import { confirmAction } from '../lib/confirmDialog'
+import { useConfirmAction } from '../lib/confirmDialog'
 import {
   Alert,
   Badge,
@@ -42,7 +43,7 @@ import {
   formatMs,
 } from '../lib/api'
 import { describeCronCN, parseCronPreview } from '../lib/cronPreview'
-import { buildAutomationRunsCSV, summarizeAutomationRuns } from '../lib/automationAnalytics'
+import { taskStatusKey, buildAutomationRunsCSV, summarizeAutomationRuns } from '../lib/automationAnalytics'
 import {
   ActionMenu,
   BrandIcon,
@@ -67,23 +68,6 @@ function channelLabelCN(c: string): string {
       return '工作台通知'
     default:
       return c
-  }
-}
-
-function statusLabelCN(s?: string): string {
-  switch ((s || '').toLowerCase()) {
-    case 'success':
-      return '执行成功'
-    case 'failed':
-      return '执行失败'
-    case 'awaiting_approval':
-      return '待人工确认'
-    case 'timeout':
-      return '执行超时'
-    case 'running':
-      return '执行中'
-    default:
-      return '待触发'
   }
 }
 
@@ -142,6 +126,8 @@ const OFFICE_AUTO_TEMPLATES = [
 ]
 
 export default function AutomationsPage({ agents, currentUserRole, onJumpToSessionTrace }: Props) {
+  const { t } = useI18n()
+  const confirmAction = useConfirmAction()
   const canManageAuto = !currentUserRole || currentUserRole === 'super_admin' || currentUserRole === 'dept_admin'
   const [items, setItems] = useState<AutomationItem[]>([])
   const [toast, setToast] = useState('')
@@ -374,7 +360,7 @@ export default function AutomationsPage({ agents, currentUserRole, onJumpToSessi
   const filteredAutos = items.filter((a) => {
     if (autoStatusFilter === 'enabled' && !a.enabled) return false
     if (autoStatusFilter === 'paused' && a.enabled) return false
-    if (autoStatusFilter === 'failed' && a.last_status !== 'failed') return false
+    if (autoStatusFilter === 'failed' && !['failed', 'timeout'].includes(a.last_status || '')) return false
     const kw = autoSearch.trim().toLowerCase()
     if (kw && !a.name.toLowerCase().includes(kw) && !a.prompt.toLowerCase().includes(kw)) return false
     return true
@@ -466,7 +452,7 @@ export default function AutomationsPage({ agents, currentUserRole, onJumpToSessi
                 { value: 'all', label: `全部 (${items.length})` },
                 { value: 'enabled', label: `调度中 (${items.filter((x) => x.enabled).length})` },
                 { value: 'paused', label: `已暂停 (${items.filter((x) => !x.enabled).length})` },
-                { value: 'failed', label: `最近异常 (${items.filter((x) => x.last_status === 'failed').length})` },
+                { value: 'failed', label: `最近异常 (${items.filter((x) => ['failed', 'timeout'].includes(x.last_status || '')).length})` },
               ]}
             />
           }
@@ -548,7 +534,7 @@ export default function AutomationsPage({ agents, currentUserRole, onJumpToSessi
                             }
                             className="m-0 text-[11px]"
                           >
-                            {statusLabelCN(a.last_status)}
+                            {t(taskStatusKey(a.last_status))}
                           </Tag>
                         </div>
                         <p className="m-0 truncate text-xs text-[#646A73]">{a.prompt}</p>
@@ -1043,7 +1029,7 @@ export default function AutomationsPage({ agents, currentUserRole, onJumpToSessi
                         }
                         className="m-0 text-[11px]"
                       >
-                        {statusLabelCN(r.status)}
+                        {t(taskStatusKey(r.status))}
                       </Tag>
                       <Tag variant="filled" className="m-0 text-[11px]">
                         {r.trigger_type === 'manual' ? '手动试跑' : r.trigger_type === 'cron' ? '定时触发' : r.trigger_type}

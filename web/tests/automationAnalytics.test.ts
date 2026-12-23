@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { buildAutomationRunsCSV, summarizeAutomationRuns } from '../src/lib/automationAnalytics.ts'
+import { taskStatusKey, buildAutomationRunsCSV, summarizeAutomationRuns } from '../src/lib/automationAnalytics.ts'
 
 test('summarizeAutomationRuns computes success rate, avg, P95 latency, and webhook deliveries', () => {
   const stats = summarizeAutomationRuns([
@@ -40,4 +40,12 @@ test('buildAutomationRunsCSV emits UTF-8 BOM and neutralizes Excel formula injec
   assert.ok(csv.startsWith('\uFEFF'))
   assert.ok(csv.includes(`"'=CMD|早报"`))
   assert.ok(csv.includes(`"'+100% 增长"`))
+})
+
+test('task labels distinguish a pending first run, a failed run and an unknown response', () => {
+  for (const state of [undefined, '', 'idle', 'scheduled']) assert.equal(taskStatusKey(state), 'task.notRun')
+  assert.equal(taskStatusKey('FAILED'), 'task.runFailed')
+  assert.equal(taskStatusKey('timeout'), 'task.timeout')
+  assert.equal(taskStatusKey('awaiting_approval'), 'task.pendingApproval')
+  assert.equal(taskStatusKey('other'), 'task.unknownStatus')
 })

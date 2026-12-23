@@ -1,6 +1,6 @@
 import { SessionHistory } from '../lib/chatSession'
 import { ReactNode, useEffect, useRef, useState } from 'react'
-import { confirmAction } from '../lib/confirmDialog'
+import { useConfirmAction } from '../lib/confirmDialog'
 import { useI18n } from '../i18n/I18nProvider'
 import { buildPrintableChatHTML } from '../lib/exportChat'
 import {
@@ -109,6 +109,7 @@ export default function ChatWorkbench({
   headerLeading,
   headerTrailing,
 }: Props) {
+  const confirmAction = useConfirmAction()
   const { t } = useI18n()
   const [selectedAgentId, setSelectedAgentId] = useState<string>(initialAgentId || agents[0]?.id || '')
   const [selectedModelId, setSelectedModelId] = useState<string>('')

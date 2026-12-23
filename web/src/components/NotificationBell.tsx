@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { notification, Badge, Button, Empty, Popover, Progress, Segmented, Tag, Tooltip } from 'antd'
 import {
   Activity,
@@ -13,6 +13,8 @@ import {
   ShieldAlert,
   XCircle,
 } from 'lucide-react'
+import { useI18n } from '../i18n/I18nProvider'
+import { trackNotifications, type NotificationTracker } from '../lib/notificationTracker'
 import { apiJSON } from '../lib/api'
 
 export interface WorkspaceNotification {
@@ -24,9 +26,13 @@ export interface WorkspaceNotification {
   created_at: string
   target_nav: 'approvals' | 'automations' | 'knowledge' | string
   target_id: string
+  document?: { id?: string; library: string; filename: string; chunks: number }
+  jobType?: string
 }
 
 interface AsyncJobItem {
+  result?: { entities_count?: number; relations_count?: number }
+  libraryName?: string
   id: string
   job_type: string
   resource_id: string
@@ -41,37 +47,78 @@ interface AsyncJobItem {
 }
 
 interface Props {
-  onNavigate: (targetNav: string, targetId?: string) => void
+  onNavigate: (targetNav: string, targetId?: string, jobType?: string, documentId?: string) => void
   feed: ReturnType<typeof useWorkspaceNotifications>
 }
 
-function relativeTime(iso: string): string {
-  const ts = new Date(iso).getTime()
-  if (!ts || Number.isNaN(ts)) return ''
-  const diffSec = Math.max(0, Math.floor((Date.now() - ts) / 1000))
-  if (diffSec < 60) return '刚刚'
-  if (diffSec < 3600) return `${Math.floor(diffSec / 60)} 分钟前`
-  if (diffSec < 86400) return `${Math.floor(diffSec / 3600)} 小时前`
-  return `${Math.floor(diffSec / 86400)} 天前`
-}
+type Translate = ReturnType<typeof useI18n>['t']
 
-function formatJobTypeLabel(jobType: string): { label: string; nav: string } {
-  switch (jobType) {
-    case 'graph_extract':
-    case 'graph_build':
-      return { label: '知识图谱构建', nav: 'knowledge' }
-    case 'wiki_generate':
-      return { label: 'Wiki 百科生成', nav: 'wiki' }
-    case 'kb_reindex':
-      return { label: '知识库向量重建', nav: 'knowledge' }
-    case 'benchmark_batch':
-      return { label: 'RAG 质量评测集', nav: 'benchmarks' }
-    default:
-      return { label: jobType || '后台任务', nav: 'knowledge' }
+function localizeDocument(n: WorkspaceNotification, t: Translate) {
+  if (!n.document) return n
+  const { library, filename, chunks } = n.document
+  const failed = n.level === 'error'
+  const warning = n.level === 'warning'
+  const label = t(failed ? 'notice.docError' : warning ? 'notice.docWarning' : 'notice.docDone')
+  return {
+    ...n, title: label + ' · ' + library,
+    summary: t(failed ? 'notice.error' : warning ? 'notice.warning' : 'notice.done', { count: chunks, file: filename }),
   }
 }
 
-export function useWorkspaceNotifications(userId: string | undefined, refreshSignal: number) {
+function jobSummary(job: AsyncJobItem, t: Translate) {
+  const entities = job.result?.entities_count
+  const relations = job.result?.relations_count
+  if (job.status === 'completed' && typeof entities === 'number' && typeof relations === 'number') {
+    return t('notice.graphResult', { entities, relations })
+  }
+  if (job.status === 'completed' && (!job.message || job.message === '后台任务已完成')) {
+    return t('notice.ready')
+  }
+  return job.message || job.stage || t('kb.working')
+}
+
+function relativeTime(iso: string, locale: string, t: Translate): string {
+  const ts = new Date(iso).getTime()
+  if (!ts || Number.isNaN(ts)) return ''
+  const diffSec = Math.max(0, Math.floor((Date.now() - ts) / 1000))
+  if (diffSec < 60) return t('notice.now')
+  const fmt = new Intl.RelativeTimeFormat(locale, { style: 'short' })
+  if (diffSec < 3600) return fmt.format(-Math.floor(diffSec / 60), 'minute')
+  if (diffSec < 86400) return fmt.format(-Math.floor(diffSec / 3600), 'hour')
+  return fmt.format(-Math.floor(diffSec / 86400), 'day')
+}
+
+function formatJobTypeLabel(jobType: string, t: Translate): { label: string; nav: string } {
+  switch (jobType) {
+    case 'graph_extract':
+    case 'graph_build':
+      return { label: t('notice.graph'), nav: 'knowledge' }
+    case 'wiki_generate':
+      return { label: t('notice.wiki'), nav: 'wiki' }
+    case 'kb_reindex':
+      return { label: t('notice.index'), nav: 'knowledge' }
+    case 'benchmark_batch':
+      return { label: t('notice.benchmark'), nav: 'benchmarks' }
+    default:
+      return { label: jobType || t('notice.jobs'), nav: 'knowledge' }
+  }
+}
+
+export function useWorkspaceNotifications(userId: string | undefined, refreshSignal: number, libraries: { id: string; name: string }[]) {
+  const { t } = useI18n()
+  const [alerts, holder] = notification.useNotification({ top: 76 })
+  const panelOpen = useRef(false)
+  const showPanel = useCallback(() => {
+    // The task toast would cover the popover's refresh button and tabs.
+    panelOpen.current = true
+    alerts.destroy()
+    return () => { panelOpen.current = false }
+  }, [alerts])
+  const libraryRef = useRef(libraries)
+  libraryRef.current = libraries
+  const snapshot = useRef<{ feed?: { unread_count: number; items: WorkspaceNotification[] }; jobs?: AsyncJobItem[] }>({})
+  const visible = useRef(new Set<string>())
+  const [stale, setStale] = useState<'notice.staleFeed' | 'notice.staleJobs' | 'notice.staleBoth' | null>(null)
   const [loading, setLoading] = useState(false)
   const [approvals, setApprovals] = useState(0)
   const [items, setItems] = useState<WorkspaceNotification[]>([])
@@ -86,24 +133,32 @@ export function useWorkspaceNotifications(userId: string | undefined, refreshSig
     setApprovals(0)
     setUnseen(0)
     tracker.current = null
+    snapshot.current = {}
+    visible.current.clear()
+    setStale(null)
     if (!userId) return
     function handleFailure(event: Event) {
       const item = (event as CustomEvent<WorkspaceNotification>).detail
       setFailedUploads(n => n + 1)
       setUploadErrors(previous => [item, ...previous].slice(0, 20))
-      notification.error({ title: item.title, description: item.summary })
+      if (!panelOpen.current) alerts.error({ title: <span data-i18n-ignore="true">{item.title}</span>, description: item.summary })
     }
     window.addEventListener('corpdock:upload-error', handleFailure)
     return () => window.removeEventListener('corpdock:upload-error', handleFailure)
   }, [userId])
   const [unseen, setUnseen] = useState(0)
   const [revision, refresh] = useState(0)
-  const tracker = useRef<{user: string; seen: Set<string>; unread: Set<string>} | null>(null)
+  useEffect(() => {
+    const reload = () => refresh(value => value + 1)
+    window.addEventListener('corpdock:job-updated', reload)
+    return () => window.removeEventListener('corpdock:job-updated', reload)
+  }, [])
+  const tracker = useRef<NotificationTracker | null>(null)
 
   function markRead() {
     setFailedUploads(0)
     if (!tracker.current) return
-    tracker.current.unread.clear()
+    for (const id of visible.current) tracker.current.unread.delete(id)
     setUnseen(0)
     persist(tracker.current)
   }
@@ -112,58 +167,71 @@ export function useWorkspaceNotifications(userId: string | undefined, refreshSig
     if (!userId) return
     let stopped = false
     let timer: number
+    let active: AbortController | undefined
     async function poll() {
       if (stopped || !userId) return
       setLoading(true)
       let delay = 15000
+      const controller = new AbortController()
+      active = controller
+      const timeout = window.setTimeout(() => controller.abort(), 10000)
       try {
-        const [feed, tasks] = await Promise.all([
-          apiJSON<{ unread_count: number; items: WorkspaceNotification[] }>('/api/v1/notifications'),
-          apiJSON<{ items: AsyncJobItem[] }>('/api/v1/jobs?summary=1'),
+        const [messages, tasks] = await Promise.allSettled([
+          apiJSON<{ unread_count: number; items: WorkspaceNotification[] }>('/api/v1/notifications', { signal: controller.signal }),
+          apiJSON<{ items: AsyncJobItem[] }>('/api/v1/jobs?summary=1', { signal: controller.signal }),
         ])
         if (stopped) return
-        const list = tasks.items || []
+        const feedOK = messages.status === 'fulfilled'
+        const jobsOK = tasks.status === 'fulfilled'
+        if (feedOK) snapshot.current.feed = messages.value
+        if (jobsOK) snapshot.current.jobs = tasks.value.items || []
+        setStale(feedOK ? (jobsOK ? null : 'notice.staleJobs') : (jobsOK ? 'notice.staleFeed' : 'notice.staleBoth'))
+        if (!feedOK && !jobsOK) return
+        const feed = snapshot.current.feed
+        const list = (snapshot.current.jobs || []).map(job => ({
+          ...job,
+          libraryName: ['graph_extract', 'graph_build', 'kb_reindex'].includes(job.job_type)
+            ? libraryRef.current.find(kb => kb.id === job.resource_id)?.name : undefined,
+        }))
         if (list.some(j => ['queued','running'].includes(j.status))) delay = 4000
         const results = list.filter(j => ['completed','failed'].includes(j.status)).map(job => {
-          const meta = formatJobTypeLabel(job.job_type)
+          const meta = formatJobTypeLabel(job.job_type, t)
           const failed = job.status === 'failed'
           return {
             id: 'job-' + job.id, kind: 'job', level: failed ? 'error' : 'success',
-            title: meta.label + (failed ? '失败' : '已完成'),
-            summary: failed ? '请在后台任务中查看失败原因' : job.message || '后台任务已完成',
-            created_at: job.finished_at || job.updated_at, target_nav: meta.nav, target_id: job.resource_id,
+            title: t(failed ? 'notice.failed' : 'notice.complete', { task: meta.label }) +
+              (job.libraryName ? ' · ' + job.libraryName : ''),
+            summary: failed ? t('notice.details') : jobSummary(job, t),
+            created_at: job.finished_at || job.updated_at, target_nav: meta.nav, target_id: job.resource_id, jobType: job.job_type,
           }
         })
-        const merged = [...(feed.items || []), ...results]
+        const merged = [...(feed?.items || []).map(n => localizeDocument(n, t)), ...results]
         const events = merged.filter(i => ['job','document','automation'].includes(i.kind) &&
-          ['success','error'].includes(i.level))
-        const ids = events.map(i => i.id + ':' + i.level)
-        if (tracker.current?.user !== userId) tracker.current = restoreTracker(userId, ids)
+          (['success','error'].includes(i.level) || (i.kind === 'document' && i.level === 'warning')))
+        if (tracker.current?.user !== userId) tracker.current = restoreTracker(userId)
         const state = tracker.current
-        const fresh = events.filter((_, index) => !state.seen.has(ids[index]))
-        for (const id of ids) {
-          if (!state.seen.has(id)) state.unread.add(id)
-          state.seen.add(id)
-        }
-        state.unread = new Set(ids.filter(id => state.unread.has(id)))
-        state.seen = new Set([...state.seen].slice(-500))
+        const tracked = trackNotifications(state, events, feedOK, jobsOK)
+        const { fresh } = tracked
+        visible.current = tracked.visible
         persist(state)
-        setUnseen(state.unread.size)
+        setUnseen([...state.unread].filter(id => tracked.visible.has(id)).length)
         setItems(merged.sort((a,b) => Number(b.kind === 'approval') - Number(a.kind === 'approval') ||
           Date.parse(b.created_at) - Date.parse(a.created_at)))
-        setApprovals(feed.unread_count || 0)
+        setApprovals(feed?.unread_count || 0)
         setJobs(list)
-        if (fresh.length) {
+        if (fresh.length && !panelOpen.current) {
           const failures = fresh.filter(i => i.level === 'error').length
-          notification[failures ? 'error' : 'success']({
-            title: fresh.length === 1 ? fresh[0].title : `后台任务结束 · 成功 ${fresh.length-failures} 项，失败 ${failures} 项`,
-            description: fresh.length === 1 ? fresh[0].summary : '点击右上角铃铛查看各项结果',
+          const warnings = fresh.filter(i => i.level === 'warning').length
+          alerts[failures ? 'error' : warnings ? 'warning' : 'success']({
+            title: fresh.length === 1 ? <span data-i18n-ignore="true">{fresh[0].title}</span> : t('notice.finished', { done: fresh.length - failures - warnings, warnings, failed: failures }),
+            description: fresh.length === 1 ? <span data-i18n-ignore="true">{fresh[0].summary}</span> : t('notice.seeAll'),
             duration: 6,
           })
         }
       } catch {
-        // Keep the last successful snapshot while offline.
+        if (!stopped) setStale('notice.staleBoth')
       } finally {
+        window.clearTimeout(timeout)
         if (!stopped) {
           setLoading(false)
           timer = window.setTimeout(poll, delay)
@@ -171,35 +239,44 @@ export function useWorkspaceNotifications(userId: string | undefined, refreshSig
       }
     }
     void poll()
-    return () => { stopped = true; window.clearTimeout(timer) }
-  }, [userId, refreshSignal, revision])
+    return () => { stopped = true; active?.abort(); window.clearTimeout(timer) }
+  }, [userId, refreshSignal, revision, t])
 
-  return { loading, unread: approvals + unseen + failedUploads, items: [...uploadErrors, ...items], jobs, markRead, reload: () => refresh(n => n + 1) }
+  return { holder, showPanel, loading, stale, unread: approvals + unseen + failedUploads, items: [...uploadErrors, ...items], jobs, markRead, reload: () => refresh(n => n + 1) }
 }
 
-function restoreTracker(user: string, baseline: string[]) {
+function restoreTracker(user: string) {
   try {
     const raw = localStorage.getItem('corpdock:task-feed:' + user)
     if (raw) {
       const data = JSON.parse(raw)
-      return { user, seen: new Set<string>(data.seen), unread: new Set<string>(data.unread) }
+      return { user, feedReady: data.feedReady ?? true, jobsReady: data.jobsReady ?? true, seen: new Set<string>(data.seen), unread: new Set<string>(data.unread) }
     }
   } catch {}
-  return { user, seen: new Set(baseline), unread: new Set<string>() }
+  return { user, feedReady: false, jobsReady: false, seen: new Set<string>(), unread: new Set<string>() }
 }
 
-function persist(state: {user: string; seen: Set<string>; unread: Set<string>}) {
+function persist(state: NotificationTracker) {
   try {
     localStorage.setItem('corpdock:task-feed:' + state.user, JSON.stringify({
+      feedReady: state.feedReady, jobsReady: state.jobsReady,
       seen: [...state.seen], unread: [...state.unread],
     }))
   } catch {}
 }
 
 export default function NotificationBell({ onNavigate, feed }: Props) {
+  const { t, locale } = useI18n()
   const [open, setOpen] = useState(false)
-  const { loading, unread, items, jobs, reload, markRead } = feed
+  const { showPanel, loading, stale, unread, items, jobs, reload, markRead } = feed
   const [tab, setTab] = useState<'all' | 'action' | 'jobs' | 'feed'>('all')
+  useEffect(() => {
+    if (open) return showPanel()
+  }, [open, showPanel])
+  useEffect(() => {
+    if (open && tab === 'all' && unread > 0) markRead()
+  }, [open, tab, unread])
+
   const runningJobs = jobs.filter((j) => j.status === 'running' || j.status === 'queued')
 
   const actionCount = items.filter((x) => x.level === 'warning' || x.level === 'error').length
@@ -216,29 +293,33 @@ export default function NotificationBell({ onNavigate, feed }: Props) {
       {/* Header */}
       <div className="flex items-center justify-between border-b border-[#EAECEF] px-4 py-3">
         <div className="flex items-center gap-2">
-          <span className="text-[13px] font-semibold text-[#1F2329]">通知与后台任务</span>
+          <span className="text-[13px] font-semibold text-[#1F2329]">{t('notice.title')}</span>
           {runningJobs.length > 0 && (
             <Tag color="processing" variant="filled" className="m-0 inline-flex items-center gap-1 text-[10.5px]">
               <Loader2 className="h-2.5 w-2.5 animate-spin" />
-              {runningJobs.length} 个运行中
+              {t('notice.running', { count: runningJobs.length })}
             </Tag>
           )}
           {unread > 0 && (
             <Tag color="warning" variant="filled" className="m-0 text-[10.5px]">
-              {unread} 条提醒
+              {t('notice.count', { count: unread })}
             </Tag>
           )}
         </div>
-        <Tooltip title="刷新通知与后台任务">
+        <Tooltip title={t('notice.refresh')}>
           <Button
             type="text"
             size="small"
-            aria-label="刷新通知"
+            aria-label={t('notice.refresh')}
             icon={<RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />}
             onClick={reload}
           />
         </Tooltip>
       </div>
+
+      {stale && (
+        <div role="status" className="bg-amber-50 px-4 py-2 text-xs text-amber-800">{t(stale)}</div>
+      )}
 
       {/* Filter Bar */}
       <div className="border-b border-[#EAECEF] bg-[#FAFAFB] px-3.5 py-2.5">
@@ -248,10 +329,10 @@ export default function NotificationBell({ onNavigate, feed }: Props) {
           value={tab}
           onChange={(v) => setTab(v as 'all' | 'action' | 'jobs' | 'feed')}
           options={[
-            { value: 'all', label: `全部 (${items.length})` },
-            { value: 'action', label: `待处理 (${actionCount})` },
-            { value: 'jobs', label: `后台任务 (${jobs.length})` },
-            { value: 'feed', label: `动态 (${feedCount})` },
+            { value: 'all', label: `${t('notice.all')} (${items.length})` },
+            { value: 'action', label: `${t('notice.action')} (${actionCount})` },
+            { value: 'jobs', label: `${t('notice.jobs')} (${jobs.length})` },
+            { value: 'feed', label: `${t('notice.feed')} (${feedCount})` },
           ]}
         />
       </div>
@@ -262,12 +343,12 @@ export default function NotificationBell({ onNavigate, feed }: Props) {
           jobs.length === 0 ? (
             <Empty
               image={Empty.PRESENTED_IMAGE_SIMPLE}
-              description={<span className="text-xs text-[#86909C]">暂无后台构建、重建或评测任务记录</span>}
+              description={<span className="text-xs text-[#86909C]">{t(loading ? 'notice.loading' : stale && stale !== 'notice.staleFeed' ? 'notice.unavailable' : 'notice.noJobs')}</span>}
               className="my-8"
             />
           ) : (
             jobs.map((job) => {
-              const meta = formatJobTypeLabel(job.job_type)
+              const meta = formatJobTypeLabel(job.job_type, t)
               const isRunning = job.status === 'running' || job.status === 'queued'
               const isFailed = job.status === 'failed'
               return (
@@ -276,7 +357,7 @@ export default function NotificationBell({ onNavigate, feed }: Props) {
                   type="button"
                   onClick={() => {
                     setOpen(false)
-                    onNavigate(meta.nav, job.resource_id)
+                    onNavigate(meta.nav, job.resource_id, job.job_type)
                   }}
                   className="flex w-full cursor-pointer items-start gap-3 border-0 bg-white px-4 py-3 text-left transition hover:bg-[#F8F9FB]"
                 >
@@ -299,13 +380,13 @@ export default function NotificationBell({ onNavigate, feed }: Props) {
                   </span>
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center justify-between gap-2">
-                      <span className="truncate text-xs font-medium text-[#1F2329]">{meta.label}</span>
+                      <span className="truncate text-xs font-medium text-[#1F2329]">{meta.label}{job.libraryName && <span data-i18n-ignore="true"> · {job.libraryName}</span>}</span>
                       <span className="shrink-0 text-[10.5px] text-[#86909C]">
-                        {relativeTime(job.updated_at || job.started_at)}
+                        {relativeTime(job.updated_at || job.started_at, locale, t)}
                       </span>
                     </div>
                     <p className="mt-0.5 mb-0 line-clamp-2 text-[11.5px] leading-snug text-[#646A73]">
-                      {isFailed ? job.error || job.message || '执行失败' : job.message || job.stage || '处理中'}
+                      {isFailed ? job.error || job.message || t('notice.jobError') : jobSummary(job, t)}
                     </p>
                     {isRunning && (
                       <div className="mt-1.5">
@@ -326,7 +407,7 @@ export default function NotificationBell({ onNavigate, feed }: Props) {
             image={Empty.PRESENTED_IMAGE_SIMPLE}
             description={
               <span className="text-xs text-[#86909C]">
-                {tab === 'action' ? '当前没有待处理的告警或审批，运转健康' : '暂无新消息，一切运转正常'}
+                {t(loading ? 'notice.loading' : stale ? 'notice.unavailable' : tab === 'action' ? 'notice.noAction' : 'notice.noFeed')}
               </span>
             }
             className="my-8"
@@ -359,7 +440,7 @@ export default function NotificationBell({ onNavigate, feed }: Props) {
                 type="button"
                 onClick={() => {
                   setOpen(false)
-                  onNavigate(n.target_nav, n.target_id)
+                  onNavigate(n.target_nav, n.target_id, n.jobType, n.document?.id)
                 }}
                 className="flex w-full cursor-pointer items-start gap-3 border-0 bg-white px-4 py-3 text-left transition hover:bg-[#F8F9FB]"
               >
@@ -368,10 +449,10 @@ export default function NotificationBell({ onNavigate, feed }: Props) {
                 </span>
                 <div className="min-w-0 flex-1">
                   <div className="flex items-center justify-between gap-2">
-                    <span className="truncate text-xs font-medium text-[#1F2329]">{n.title}</span>
-                    <span className="shrink-0 text-[10.5px] text-[#86909C]">{relativeTime(n.created_at)}</span>
+                    <span data-i18n-ignore={n.kind === 'document' || n.kind === 'job' ? "true" : undefined} title={n.title} className="truncate text-xs font-medium text-[#1F2329]">{n.title}</span>
+                    <span className="shrink-0 text-[10.5px] text-[#86909C]">{relativeTime(n.created_at, locale, t)}</span>
                   </div>
-                  <p className="mt-0.5 mb-0 line-clamp-2 text-[11.5px] leading-snug text-[#646A73]">
+                  <p data-i18n-ignore={n.kind === 'document' || n.kind === 'job' ? "true" : undefined} title={n.summary} className="mt-0.5 mb-0 line-clamp-2 break-words text-[11.5px] leading-snug text-[#646A73]">
                     {n.summary}
                   </p>
                 </div>
@@ -387,10 +468,10 @@ export default function NotificationBell({ onNavigate, feed }: Props) {
     <Popover
       open={open}
       onOpenChange={(next) => {
-        if (next && runningJobs.length > 0 && unread === 0) {
-          setTab('jobs')
+        if (next) {
+          setTab(runningJobs.length > 0 && unread === 0 ? 'jobs' : 'all')
+          reload()
         }
-        if (next) { markRead(); reload() }
         setOpen(next)
       }}
       trigger="click"
@@ -403,8 +484,8 @@ export default function NotificationBell({ onNavigate, feed }: Props) {
         <Button
           type="text"
           size="small"
-          aria-label="消息通知与后台任务"
-          title="消息通知与后台任务（待审批、知识图谱/Wiki 构建与评测进度）"
+          aria-label={t('notice.title')}
+          title={t('notice.title')}
           icon={
             runningJobs.length > 0 ? (
               <Activity className="h-3.5 w-3.5 animate-pulse text-[#0D9468]" />
@@ -414,7 +495,7 @@ export default function NotificationBell({ onNavigate, feed }: Props) {
           }
           className={open ? 'bg-[#F2F3F5] text-[#1F2329]' : 'text-[#4E5969]'}
         >
-          {runningJobs.length > 0 ? <span className="text-[11px] font-medium text-[#0D9468]">后台 {runningJobs.length}</span> : null}
+          {runningJobs.length > 0 ? <span className="text-[11px] font-medium text-[#0D9468]">{t('notice.running', { count: runningJobs.length })}</span> : null}
         </Button>
       </Badge>
     </Popover>

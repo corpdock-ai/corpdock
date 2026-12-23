@@ -18,15 +18,40 @@ import (
 
 // ==================== 1. UNIFIED WORKSPACE NOTIFICATION CENTER ====================
 
+type DocumentNotice struct {
+	ID       string `json:"id"`
+	Library  string `json:"library"`
+	Filename string `json:"filename"`
+	Chunks   int    `json:"chunks"`
+}
+
 type NotificationItem struct {
-	ID        string    `json:"id"`
-	Kind      string    `json:"kind"`  // approval | automation | document
-	Level     string    `json:"level"` // warning | success | error | info
-	Title     string    `json:"title"`
-	Summary   string    `json:"summary"`
-	CreatedAt time.Time `json:"created_at"`
-	TargetNav string    `json:"target_nav"` // approvals | automations | knowledge
-	TargetID  string    `json:"target_id"`
+	Document  *DocumentNotice `json:"document,omitempty"`
+	ID        string          `json:"id"`
+	Kind      string          `json:"kind"`  // approval | automation | document
+	Level     string          `json:"level"` // warning | success | error | info
+	Title     string          `json:"title"`
+	Summary   string          `json:"summary"`
+	CreatedAt time.Time       `json:"created_at"`
+	TargetNav string          `json:"target_nav"` // approvals | automations | knowledge
+	TargetID  string          `json:"target_id"`
+}
+
+func documentNotification(kbID, status string, doc DocumentNotice, missing bool, ts time.Time) NotificationItem {
+	level, title := "success", "文档切片完成"
+	summary := fmt.Sprintf("《%s》已入库，共 %d 个切片", doc.Filename, doc.Chunks)
+	if status != "indexed" {
+		level, title = "error", "文档处理失败"
+		summary = fmt.Sprintf("《%s》处理失败，请到知识库查看详情", doc.Filename)
+	} else if missing {
+		level, title = "warning", "文档向量化未完成"
+		summary = fmt.Sprintf("《%s》已切片，请检查向量模型并重建索引", doc.Filename)
+	}
+	return NotificationItem{
+		ID:   fmt.Sprintf("notif-doc-%s-%d", doc.ID, ts.UnixMicro()),
+		Kind: "document", Level: level, Title: title + " · " + doc.Library,
+		Summary: summary, Document: &doc, CreatedAt: ts, TargetNav: "knowledge", TargetID: kbID,
+	}
 }
 
 func (s *Server) handleListNotifications(w http.ResponseWriter, r *http.Request) {
@@ -383,28 +408,19 @@ func (s *Server) handleListNotifications(w http.ResponseWriter, r *http.Request)
 			docArgs = []any{p.DeptChain}
 		}
 		qDocs += ` ORDER BY COALESCE(d.processing_finished_at, d.created_at) DESC, d.id LIMIT 50`
+		// Limit the document set before checking for missing vectors on every bell poll.
+		qDocs = `SELECT recent.*, EXISTS (
+			SELECT 1 FROM kb_chunks c WHERE c.doc_id=recent.id AND c.kb_id=recent.kb_id
+			AND c.embedding IS NULL AND ` + drivers.VectorEligibleSQL + `
+		) FROM (` + qDocs + `) AS recent`
 		if rows, err := s.store.Pool.Query(ctx, qDocs, docArgs...); err == nil {
 			for rows.Next() {
-				var docID, kbID, kbName, fn, status string
-				var chunks int
+				var kbID, status string
+				var doc DocumentNotice
+				var missing bool
 				var ts time.Time
-				if rows.Scan(&docID, &kbID, &kbName, &fn, &chunks, &status, &ts) == nil {
-					level, title := "success", "文档切片完成"
-					summary := fmt.Sprintf("《%s》已入库，共 %d 个切片", fn, chunks)
-					if status != "indexed" {
-						level, title = "error", "文档处理失败"
-						summary = fmt.Sprintf("《%s》处理失败，请到知识库查看详情", fn)
-					}
-					items = append(items, NotificationItem{
-						ID:        fmt.Sprintf("notif-doc-%s-%d", docID, ts.UnixMicro()),
-						Kind:      "document",
-						Level:     level,
-						Title:     title + " · " + kbName,
-						Summary:   summary,
-						CreatedAt: ts,
-						TargetNav: "knowledge",
-						TargetID:  kbID,
-					})
+				if rows.Scan(&doc.ID, &kbID, &doc.Library, &doc.Filename, &doc.Chunks, &status, &ts, &missing) == nil {
+					items = append(items, documentNotification(kbID, status, doc, missing, ts))
 				}
 			}
 			rows.Close()

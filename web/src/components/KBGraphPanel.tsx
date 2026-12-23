@@ -1,3 +1,4 @@
+import { useI18n } from '../i18n/I18nProvider'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { copyTextReliable } from '../lib/clipboard'
 import {
@@ -40,6 +41,7 @@ import { GraphPathEdgeItem, KGEntityItem, KGRelationItem, apiJSON } from '../lib
 import { FilterToolbar, SearchableSelect } from './ui'
 
 interface Props {
+  canManage: boolean
   kbId: string
   onNotify: (msg: string) => void
 }
@@ -136,9 +138,13 @@ function computeForceLayout(entities: KGEntityItem[], relations: KGRelationItem[
   return nodes
 }
 
-export default function KBGraphPanel({ kbId, onNotify }: Props) {
+export default function KBGraphPanel({ canManage, kbId, onNotify }: Props) {
+  const { t } = useI18n()
   const [entities, setEntities] = useState<KGEntityItem[]>([])
   const [relations, setRelations] = useState<KGRelationItem[]>([])
+  const cancelExtraction = useRef<HTMLButtonElement>(null)
+  const [showExtraction, setShowExtraction] = useState(false)
+  const [graphLoaded, setGraphLoaded] = useState(false)
   const [extractMode, setExtractMode] = useState<'llm' | 'rule' | 'lightrag'>('llm')
   const [customInst, setCustomInst] = useState('')
   const [extracting, setExtracting] = useState(false)
@@ -188,6 +194,7 @@ export default function KBGraphPanel({ kbId, onNotify }: Props) {
       `/api/v1/knowledge-bases/${kbId}/graph`,
     )
     setEntities(res.entities || [])
+    setGraphLoaded(true)
     setRelations(res.relations || [])
     setDragPositions({})
   }
@@ -214,62 +221,61 @@ export default function KBGraphPanel({ kbId, onNotify }: Props) {
       note?: string
     }
   } | null>(null)
-  const pollTimerRef = useRef<number | null>(null)
+  // Each watch belongs to one mounted panel. A late response must never restart an old watch.
+  const watch = useRef<AbortController | null>(null)
+  const timer = useRef<number | undefined>(undefined)
 
-  function stopPolling() {
-    if (pollTimerRef.current !== null) {
-      window.clearInterval(pollTimerRef.current)
-      pollTimerRef.current = null
+  function stopWatching() {
+    watch.current?.abort()
+    watch.current = null
+    window.clearTimeout(timer.current)
+  }
+
+  function startWatching() {
+    stopWatching()
+    watch.current = new AbortController()
+    return watch.current.signal
+  }
+
+  function schedulePoll(signal: AbortSignal) {
+    if (signal.aborted) return
+    timer.current = window.setTimeout(() => void pollExtractStatus(signal, true), 1500)
+  }
+
+  async function pollExtractStatus(signal: AbortSignal, followingJob: boolean) {
+    try {
+      const st = await apiJSON<{ running: boolean; job: typeof extractJob }>(
+        `/api/v1/knowledge-bases/${kbId}/graph/extract/status`, { signal },
+      )
+      if (signal.aborted) return
+      setExtractJob(st.job || null)
+      setExtracting(!!st.job && st.running)
+      if (st.job && st.running) {
+        schedulePoll(signal)
+      } else if (followingJob && st.job) {
+        window.dispatchEvent(new Event('corpdock:job-updated'))
+        if (st.job.status === 'completed') {
+          void loadGraph().catch(() => { if (!signal.aborted) onNotify(t('graph.loadError')) })
+        }
+      }
+    } catch {
+      if (followingJob) schedulePoll(signal)
     }
   }
 
-  async function pollExtractStatus(targetKB: string, notifyOnFinish: boolean) {
-    try {
-      const st = await apiJSON<{ running: boolean; job: any }>(`/api/v1/knowledge-bases/${targetKB}/graph/extract/status`)
-      if (!st.job) {
-        setExtractJob(null)
-        setExtracting(false)
-        stopPolling()
-        return
-      }
-      setExtractJob(st.job)
-      if (st.running) {
-        setExtracting(true)
-        if (pollTimerRef.current === null) {
-          pollTimerRef.current = window.setInterval(() => {
-            pollExtractStatus(targetKB, true)
-          }, 1500)
-        }
-      } else {
-        setExtracting(false)
-        stopPolling()
-        if (notifyOnFinish) {
-          if (st.job.status === 'completed') {
-            const res = st.job.result || {}
-            onNotify(
-              `图谱后台构建完成 [${res.mode_used || 'llm'}]：${res.entities_count ?? 0} 个实体 · ${res.relations_count ?? 0} 条关系` +
-                (res.duration_ms ? `（${res.duration_ms}ms）` : '') +
-                (res.note ? ` · ${res.note}` : ''),
-            )
-            await loadGraph()
-          } else if (st.job.status === 'failed') {
-            onNotify(`图谱后台抽取失败：${st.job.error || st.job.message || '未知错误'}`)
-          }
-        }
-      }
-    } catch {}
-  }
-
   useEffect(() => {
-    stopPolling()
+    const signal = startWatching()
     setExtractJob(null)
-    loadGraph().catch(() => {})
+    loadGraph().catch(() => { if (!signal.aborted) onNotify(t('graph.loadError')) })
     loadGraphPlugins().catch(() => {})
-    pollExtractStatus(kbId, false).catch(() => {})
-    return () => stopPolling()
+    void pollExtractStatus(signal, false)
+    return stopWatching
   }, [kbId])
 
   async function extractGraph() {
+    if (!canManage || extracting || !graphLoaded) return
+    setShowExtraction(false)
+    const signal = startWatching()
     setExtracting(true)
     try {
       const res = await apiJSON<{
@@ -283,17 +289,18 @@ export default function KBGraphPanel({ kbId, onNotify }: Props) {
         note?: string
       }>(`/api/v1/knowledge-bases/${kbId}/graph/extract`, {
         method: 'POST',
-        body: JSON.stringify({ mode: extractMode, custom_instructions: customInst, async: true }),
+        body: JSON.stringify({ mode: extractMode, custom_instructions: extractMode === 'llm' ? customInst : '', async: true }),
       })
       if (res.async && res.job) {
+        // Refresh the shared bell even when the user has already switched pages.
+        window.dispatchEvent(new Event('corpdock:job-updated'))
+        if (signal.aborted) return
         setExtractJob(res.job)
-        onNotify(res.attached ? '已接入正在后台运行的图谱抽取任务（刷新页面不中断）' : '已启动后台图谱抽取任务（刷新或切换页面不影响执行）')
-        stopPolling()
-        pollTimerRef.current = window.setInterval(() => {
-          pollExtractStatus(kbId, true)
-        }, 1500)
+        onNotify(t(res.attached ? 'graph.attached' : 'graph.started'))
+        schedulePoll(signal)
         return
       }
+      if (signal.aborted) return
       onNotify(
         `图谱构建完成 [${res.mode_used}]：${res.entities_count} 个实体 · ${res.relations_count} 条关系（${res.duration_ms}ms）` +
           (res.note ? ` · ${res.note}` : ''),
@@ -301,6 +308,7 @@ export default function KBGraphPanel({ kbId, onNotify }: Props) {
       await loadGraph()
       setExtracting(false)
     } catch (e: any) {
+      if (signal.aborted) return
       onNotify(`图谱抽取失败：${e?.message || e}`)
       setExtracting(false)
     }
@@ -554,6 +562,19 @@ export default function KBGraphPanel({ kbId, onNotify }: Props) {
       : []),
   ]
 
+  const rebuilding = entities.length > 0 || relations.length > 0
+  const extractionButton = canManage && (
+    <Button
+      type="primary"
+      loading={extracting}
+      disabled={!graphLoaded}
+      icon={<Sparkles className="h-3.5 w-3.5" />}
+      onClick={() => setShowExtraction(true)}
+    >
+      {t(extracting ? 'graph.working' : rebuilding ? 'graph.rebuild' : 'graph.extract')}
+    </Button>
+  )
+
   return (
     <div className="space-y-3">
       {extractJob && (extractJob.status === 'running' || extractJob.status === 'queued') && (
@@ -602,7 +623,7 @@ export default function KBGraphPanel({ kbId, onNotify }: Props) {
                   label: (
                     <span className="inline-flex items-center gap-1">
                       <Network className="h-3.5 w-3.5" />
-                      图谱画布
+                      {t('graph.canvas')}
                     </span>
                   ),
                 },
@@ -611,7 +632,7 @@ export default function KBGraphPanel({ kbId, onNotify }: Props) {
                   label: (
                     <span className="inline-flex items-center gap-1">
                       <Layers className="h-3.5 w-3.5" />
-                      实体明细
+                      {t('graph.entities')}
                     </span>
                   ),
                 },
@@ -620,7 +641,7 @@ export default function KBGraphPanel({ kbId, onNotify }: Props) {
                   label: (
                     <span className="inline-flex items-center gap-1">
                       <Waypoints className="h-3.5 w-3.5" />
-                      关联推理
+                      {t('graph.paths')}
                     </span>
                   ),
                 },
@@ -650,7 +671,7 @@ export default function KBGraphPanel({ kbId, onNotify }: Props) {
             )}
             {entities.length > 0 && (
               <Tag variant="filled" className="m-0 text-[11px]">
-                {entities.length} 节点 · {relations.length} 关系
+                {t('notice.graphResult', { entities: entities.length, relations: relations.length })}
               </Tag>
             )}
           </>
@@ -660,14 +681,7 @@ export default function KBGraphPanel({ kbId, onNotify }: Props) {
             <Dropdown menu={{ items: moreMenuItems }} trigger={['click']}>
               <Button icon={<Plus className="h-3.5 w-3.5" />}>编辑 / 导出</Button>
             </Dropdown>
-            <Button
-              type="primary"
-              loading={extracting}
-              icon={<Sparkles className="h-3.5 w-3.5" />}
-              onClick={extractGraph}
-            >
-              {extracting ? '抽取构建中...' : '抽取构建图谱'}
-            </Button>
+            {(rebuilding || viewMode !== 'canvas') && extractionButton}
           </>
         }
       />
@@ -747,42 +761,9 @@ export default function KBGraphPanel({ kbId, onNotify }: Props) {
               </div>
               <div className="mt-3 text-sm font-semibold text-[#1F2329]">尚未构建本知识库关联图谱</div>
               <p className="mt-1 max-w-md text-xs leading-relaxed text-[#646A73]">
-                点击下方按钮自动识别文档中的人物、部门、制度、金额与流程实体，构建可视化关系网络并增强多跳检索。
+                {t('graph.intro')}
               </p>
-              <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
-                <SearchableSelect
-                  id="kg-extract-mode"
-                  ariaLabel="知识图谱抽取模式"
-                  size="sm"
-                  searchable={false}
-                  className="w-48"
-                  value={extractMode}
-                  onChange={(val) => setExtractMode(val as any)}
-                  options={[
-                    { value: 'llm', label: '智能深度抽取（推荐）' },
-                    { value: 'rule', label: '规则极速抽取 (0 Token)' },
-                  ]}
-                />
-                <Button
-                  type="primary"
-                  loading={extracting}
-                  icon={<Sparkles className="h-3.5 w-3.5" />}
-                  onClick={extractGraph}
-                >
-                  {extracting ? '图谱抽取中...' : '一键抽取构建图谱'}
-                </Button>
-              </div>
-              {extractMode === 'llm' && (
-                <Input
-                  id="kg-custom-inst"
-                  name="kg_custom_instructions"
-                  aria-label="自定义图谱抽取指令"
-                  value={customInst}
-                  onChange={(e) => setCustomInst(e.target.value)}
-                  placeholder="可选：自定义抽取指令（如重点抽取金额阈值与审批人）"
-                  className="mt-3 w-80 max-w-full"
-                />
-              )}
+              <div className="mt-4">{extractionButton}</div>
             </div>
           ) : (
             <div
@@ -865,7 +846,7 @@ export default function KBGraphPanel({ kbId, onNotify }: Props) {
                     >
                       {isSel && <circle r={radius + 6} fill={style.color} opacity={0.18} />}
                       <circle r={radius} fill={style.color} stroke="#FFFFFF" strokeWidth={isSel ? 2.5 : 1.5} />
-                      <text
+                      <text data-i18n-ignore="true"
                         y={radius + 13}
                         textAnchor="middle"
                         fontSize="10"
@@ -893,7 +874,7 @@ export default function KBGraphPanel({ kbId, onNotify }: Props) {
             >
               <div className="flex items-start justify-between gap-2 border-b border-[#EAECEF] px-4 py-3">
                 <div className="min-w-0">
-                  <div className="truncate text-sm font-semibold text-[#1F2329]">{selectedEntityObj.name}</div>
+                  <div className="truncate text-sm font-semibold text-[#1F2329]" data-i18n-ignore="true">{selectedEntityObj.name}</div>
                   <div className="mt-1 flex flex-wrap gap-1.5">
                     <Tag
                       color={(TYPE_STYLE[selectedEntityObj.entity_type] || TYPE_STYLE.concept).tagColor}
@@ -928,7 +909,7 @@ export default function KBGraphPanel({ kbId, onNotify }: Props) {
 
               <div className="flex-1 space-y-3 overflow-y-auto p-4 text-xs">
                 {selectedEntityObj.description && (
-                  <p className="m-0 leading-relaxed text-[#4E5969]">{selectedEntityObj.description}</p>
+                  <p className="m-0 leading-relaxed text-[#4E5969]" data-i18n-ignore="true">{selectedEntityObj.description}</p>
                 )}
                 {selectedEntityObj.aliases && selectedEntityObj.aliases.length > 0 && (
                   <div className="rounded-md bg-[#F8F9FB] px-2.5 py-1.5 text-[11px] text-[#646A73]">
@@ -1019,9 +1000,9 @@ export default function KBGraphPanel({ kbId, onNotify }: Props) {
                       }`}
                     >
                       <div className="min-w-0">
-                        <div className="truncate font-semibold text-[#1F2329]">{e.name}</div>
+                        <div className="truncate font-semibold text-[#1F2329]" data-i18n-ignore="true">{e.name}</div>
                         {e.description && (
-                          <div className="mt-0.5 truncate text-[11px] text-[#646A73]">{e.description}</div>
+                          <div className="mt-0.5 truncate text-[11px] text-[#646A73]" data-i18n-ignore="true">{e.description}</div>
                         )}
                       </div>
                       <Tag color={st.tagColor} variant="filled" className="m-0 shrink-0 text-[10px]">
@@ -1213,6 +1194,66 @@ export default function KBGraphPanel({ kbId, onNotify }: Props) {
             </div>
           </div>
         </Card>
+      )}
+
+      {canManage && (
+        <Modal
+          open={showExtraction}
+          centered
+          title={t(rebuilding ? 'graph.rebuild' : 'graph.extract')}
+          okText={t(rebuilding ? 'graph.rebuild' : 'graph.start')}
+          okButtonProps={{ danger: rebuilding, disabled: extracting || !graphLoaded }}
+          afterOpenChange={open => {
+            const button = cancelExtraction.current
+            const dialog = button?.closest('[role="dialog"]')
+            const active = document.activeElement
+            if (open && dialog && button && (active === dialog || active === dialog.querySelector('.ant-modal-close'))) {
+              button.focus()
+            }
+          }}
+          footer={(_, { OkBtn }) => (
+            <>
+              <Button ref={cancelExtraction} onClick={() => setShowExtraction(false)}>{t('common.cancel')}</Button>
+              <OkBtn />
+            </>
+          )}
+          onOk={extractGraph}
+          onCancel={() => setShowExtraction(false)}
+        >
+          {rebuilding && (
+            <Alert
+              type="warning"
+              showIcon
+              title={t('notice.graphResult', { entities: entities.length, relations: relations.length })}
+              description={t('graph.replace')}
+              className="mb-4"
+            />
+          )}
+          <label htmlFor="kg-extract-mode" className="mb-1 block">{t('graph.mode')}</label>
+          <SearchableSelect
+            id="kg-extract-mode"
+            ariaLabel={t('graph.mode')}
+            searchable={false}
+            className="w-full"
+            value={extractMode}
+            onChange={value => setExtractMode(value === 'rule' ? 'rule' : 'llm')}
+            options={[
+              { value: 'llm', label: t('graph.llm') },
+              { value: 'rule', label: t('graph.rule') },
+            ]}
+          />
+          {extractMode === 'llm' && (
+            <Input
+              id="kg-custom-inst"
+              name="kg_custom_instructions"
+              aria-label={t('graph.custom')}
+              value={customInst}
+              onChange={e => setCustomInst(e.target.value)}
+              placeholder={t('graph.custom')}
+              className="mt-3"
+            />
+          )}
+        </Modal>
       )}
 
       {/* Manual Add Entity Modal */}

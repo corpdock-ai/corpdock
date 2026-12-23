@@ -24,3 +24,23 @@ func TestSortNotificationItemsSeverityAndRecency(t *testing.T) {
 		}
 	}
 }
+
+func TestDocumentNotificationProcessingState(t *testing.T) {
+	doc := DocumentNotice{ID: "doc1", Library: "demo", Filename: "manual.txt", Chunks: 2}
+	ts := time.Now()
+	for _, tc := range []struct {
+		status  string
+		missing bool
+		level   string
+	}{
+		{"indexed", false, "success"},
+		{"indexed", true, "warning"},
+		{"error", true, "error"},
+		{"failed", false, "error"},
+	} {
+		n := documentNotification("kb1", tc.status, doc, tc.missing, ts)
+		if n.Level != tc.level || n.TargetID != "kb1" || n.Document == nil || *n.Document != doc {
+			t.Errorf("unexpected document notification: %+v", n)
+		}
+	}
+}

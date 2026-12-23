@@ -90,3 +90,18 @@ export function buildAutomationRunsCSV(taskName: string, runs: AutomationRunSumm
   }
   return '\uFEFF' + lines.join('\r\n')
 }
+
+export function taskStatusKey(status?: string) {
+  switch (status?.toLowerCase()) {
+    case 'success': return 'task.completed'
+    case 'failed': return 'task.runFailed'
+    case 'timeout': return 'task.timeout'
+    case 'awaiting_approval': return 'task.pendingApproval'
+    case 'running': return 'task.running'
+    case 'scheduled':
+    case 'idle':
+    case undefined:
+    case '': return 'task.notRun'
+    default: return 'task.unknownStatus'
+  }
+}

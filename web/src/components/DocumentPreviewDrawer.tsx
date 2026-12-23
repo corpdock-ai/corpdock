@@ -1,3 +1,6 @@
+import { useConfirmAction } from '../lib/confirmDialog'
+import { useI18n } from '../i18n/I18nProvider'
+import { App as AntApp } from 'antd'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { copyTextReliable } from '../lib/clipboard'
 import {
@@ -70,6 +73,9 @@ export default function DocumentPreviewDrawer({
   onOpenRechunk,
   onUpdated,
 }: Props) {
+  const { t } = useI18n()
+  const { message: readerMessage } = AntApp.useApp()
+  const confirmAction = useConfirmAction()
   const [doc, setDoc] = useState<KBDocDetailItem | null>(null)
   const [loading, setLoading] = useState(false)
   const [tab, setTab] = useState<'markdown' | 'images' | 'chunks' | 'revisions'>('markdown')
@@ -217,9 +223,35 @@ export default function DocumentPreviewDrawer({
   const headings = Array.isArray(doc?.headings) ? doc!.headings : []
   const images = Array.isArray(doc?.images) ? doc!.images : []
 
+  const dirty = editing && (editDraft !== doc?.raw_markdown || !!editChangeNote.trim())
+  const busy = savingEdit
+  async function allowDiscard() {
+    return !busy && (!dirty || await confirmAction({ title: t('reader.discard'), okText: t('reader.drop'), cancelText: t('reader.keep') }))
+  }
+  useEffect(() => {
+    if (!dirty) return
+    function warn(e: BeforeUnloadEvent) { e.preventDefault(); e.returnValue = true }
+    window.addEventListener('beforeunload', warn)
+    return () => window.removeEventListener('beforeunload', warn)
+  }, [dirty])
+
+  const visibleMarkdown = editing ? editDraft : doc?.raw_markdown
+  const protectEdits = dirty || savingEdit
+  useEffect(() => {
+    if (!protectEdits) return
+    // Global navigation unmounts the drawer without calling its close handler.
+    function preventNavigation(event: KeyboardEvent) {
+      if (!(event.metaKey || event.ctrlKey) || !['k', ','].includes(event.key.toLowerCase())) return
+      event.preventDefault()
+      if (!event.repeat) readerMessage.info({ key: 'reader-editing', content: t('reader.finish') })
+    }
+    window.addEventListener('keydown', preventNavigation, true)
+    return () => window.removeEventListener('keydown', preventNavigation, true)
+  }, [protectEdits, readerMessage, t])
+
   async function copyMarkdown() {
-    if (!doc?.raw_markdown) return
-    const ok = await copyTextReliable(doc.raw_markdown)
+    if (!visibleMarkdown) return
+    const ok = await copyTextReliable(visibleMarkdown)
     if (ok) {
       setCopied(true)
       setTimeout(() => setCopied(false), 1800)
@@ -229,16 +261,16 @@ export default function DocumentPreviewDrawer({
   }
 
   function exportMarkdown() {
-    if (!doc?.raw_markdown) return
-    const blob = new Blob([doc.raw_markdown || ''], { type: 'text/markdown;charset=utf-8' })
+    if (!doc || !visibleMarkdown) return
+    const blob = new Blob([visibleMarkdown], { type: 'text/markdown;charset=utf-8' })
     const url = URL.createObjectURL(blob)
     const a = document.createElement('a')
     const base = (doc.filename || 'document').replace(/\.[^.]+$/, '')
     a.href = url
-    a.download = `${base}.md`
+    a.download = editing ? `${base}.draft.md` : `${base}.md`
     a.click()
     URL.revokeObjectURL(url)
-    setEditNotice(`已导出 ${base}.md`)
+    setEditNotice(t('reader.exported', { file: a.download }))
   }
 
   async function handleRefreshUrl() {
@@ -317,11 +349,11 @@ export default function DocumentPreviewDrawer({
   }
 
   const moreMenuItems: MenuProps['items'] = [
-    ...(doc?.raw_markdown
+    ...(visibleMarkdown
       ? [
           {
             key: 'export',
-            label: '导出 Markdown (.md)',
+            label: t(editing ? 'reader.exportDraft' : 'reader.export'),
             icon: <Download className="h-3.5 w-3.5" />,
             onClick: exportMarkdown,
           },
@@ -387,7 +419,7 @@ export default function DocumentPreviewDrawer({
     <>
       <Drawer
         open={Boolean(docId)}
-        onClose={onClose}
+        onClose={async () => { if (await allowDiscard()) onClose() }}
         destroyOnHidden
         size={1060}
         styles={{
@@ -401,7 +433,7 @@ export default function DocumentPreviewDrawer({
             </div>
             <div className="min-w-0">
               <div className="flex items-center gap-2">
-                <span className="truncate text-sm font-semibold text-[#1F2329]">
+                <span data-i18n-ignore="true" className="truncate text-sm font-semibold text-[#1F2329]">
                   {doc?.filename || '加载文档中...'}
                 </span>
                 {doc?.parser_used && (() => {
@@ -414,7 +446,7 @@ export default function DocumentPreviewDrawer({
                         icon={ch.isFallback ? <ExclamationCircleOutlined /> : undefined}
                         className="m-0 shrink-0 text-[10.5px]"
                       >
-                        {ch.label}
+                        {ch.label === 'Simple 文本' ? t('kb.plainText') : ch.label}
                       </Tag>
                     </Tooltip>
                   )
@@ -427,7 +459,7 @@ export default function DocumentPreviewDrawer({
               )}
               {doc && (
                 <div className="mt-0.5 flex flex-wrap items-center gap-2 text-[11px] font-normal text-[#646A73]">
-                  <span>{doc.char_count} 字符</span>
+                  <span>{t('reader.chars', { count: doc.char_count })}</span>
                   <span>·</span>
                   <span>
                     {doc.parent_chunk_count && doc.parent_chunk_count > 0
@@ -464,26 +496,28 @@ export default function DocumentPreviewDrawer({
                 size="small"
                 icon={<Edit3 className="h-3.5 w-3.5" />}
                 onClick={() => {
+                  setCopied(false)
                   setEditDraft(doc.raw_markdown || '')
                   setEditing(true)
                   setEditNotice('')
                 }}
               >
-                在线编辑
+                {t('reader.edit')}
               </Button>
             )}
             <Button
               size="small"
               icon={copied ? <Check className="h-3.5 w-3.5 text-[#0D9468]" /> : <Copy className="h-3.5 w-3.5" />}
+              disabled={!visibleMarkdown}
               onClick={copyMarkdown}
             >
-              {copied ? '已复制' : '复制全文'}
+              {t(copied ? 'reader.copied' : editing ? 'reader.copyDraft' : 'reader.copy')}
             </Button>
             {moreMenuItems.length > 0 && (
               <Dropdown menu={{ items: moreMenuItems }} trigger={['click']} placement="bottomRight">
                 <Button size="small">
                   <span className="inline-flex items-center gap-1">
-                    <span>更多</span>
+                    <span>{t('common.more')}</span>
                     <DownOutlined className="text-[10px]" />
                   </span>
                 </Button>
@@ -598,15 +632,15 @@ export default function DocumentPreviewDrawer({
           return (
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#EAECEF] bg-[#F8F9FB] px-5 py-2 text-[11px] text-[#646A73]">
               <div className="flex flex-wrap items-center gap-2">
-                <span className="font-medium text-[#1F2329]">解析通道链路：</span>
+                <span className="font-medium text-[#1F2329]">{t('reader.parser')}</span>
                 {tr.requested_engine && (
                   <Tag variant="filled" className="m-0 font-mono text-[10.5px]">
-                    请求 {tr.requested_engine}
+                    {t('reader.requested', { name: tr.requested_engine })}
                   </Tag>
                 )}
                 {tr.requested_engine && <span>→</span>}
                 <Tag variant="filled" color={ch.isFallback ? 'warning' : 'success'} className="m-0 text-[10.5px]">
-                  实际命中 {ch.label}
+                  {t('reader.used', { name: ch.label === 'Simple 文本' ? t('kb.plainText') : ch.label })}
                 </Tag>
                 {tr.model_version && (
                   <Tag variant="filled" className="m-0 font-mono text-[10.5px]">
@@ -636,7 +670,10 @@ export default function DocumentPreviewDrawer({
           <Tabs
             size="small"
             activeKey={tab}
-            onChange={(key) => {
+            onChange={async (key) => {
+              if (!await allowDiscard()) return
+              setEditing(false)
+              setEditChangeNote('')
               const next = key as typeof tab
               setTab(next)
               if (next === 'chunks' && chunks.length === 0 && !loadingChunks) reloadChunks()
@@ -649,7 +686,7 @@ export default function DocumentPreviewDrawer({
                 label: (
                   <span className="inline-flex items-center gap-1.5">
                     <FileText className="h-3.5 w-3.5" />
-                    <span>解析全文预览</span>
+                    <span>{t('reader.full')}</span>
                   </span>
                 ),
               },
@@ -658,7 +695,7 @@ export default function DocumentPreviewDrawer({
                 label: (
                   <span className="inline-flex items-center gap-1.5">
                     <ImageIcon className="h-3.5 w-3.5" />
-                    <span>多模态归档图集 ({images.length})</span>
+                    <span>{t('reader.images', { count: images.length })}</span>
                   </span>
                 ),
               },
@@ -667,7 +704,7 @@ export default function DocumentPreviewDrawer({
                 label: (
                   <span className="inline-flex items-center gap-1.5">
                     <Layers className="h-3.5 w-3.5" />
-                    <span>语义切片 ({doc?.chunk_count ?? chunks.length})</span>
+                    <span>{t('reader.chunks', { count: doc?.chunk_count ?? chunks.length })}</span>
                   </span>
                 ),
               },
@@ -676,7 +713,7 @@ export default function DocumentPreviewDrawer({
                 label: (
                   <span className="inline-flex items-center gap-1.5">
                     <History className="h-3.5 w-3.5" />
-                    <span>历史版本 ({revisions.length})</span>
+                    <span>{t('reader.history', { count: revisions.length })}</span>
                   </span>
                 ),
               },
@@ -1240,19 +1277,19 @@ export default function DocumentPreviewDrawer({
               {editing ? (
                 <div className="flex h-full flex-col space-y-3">
                   <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                    <span className="font-semibold text-[#1F2329]">在线修改文档正文（自动留存历史快照并重索引）</span>
+                    <span className="font-semibold text-[#1F2329]">{t('reader.editInfo')}</span>
                     <div className="flex flex-wrap items-center gap-2">
                       <Input
                         id="doc-edit-change-note"
                         name="doc_change_note"
-                        aria-label="本次修订说明"
+                        aria-label={t('reader.note')}
                         size="small"
                         value={editChangeNote}
                         onChange={(e) => setEditChangeNote(e.target.value)}
-                        placeholder="修订说明（可选，如：更新2026差旅标准）"
+                        placeholder={t('reader.hint')}
                         className="w-56"
                       />
-                      <Button size="small" onClick={() => setEditing(false)}>
+                      <Button size="small" onClick={async () => { if (await allowDiscard()) { setEditing(false); setEditChangeNote('') } }}>
                         取消
                       </Button>
                       <Button
@@ -1302,17 +1339,26 @@ export default function DocumentPreviewDrawer({
                           }
                         }}
                       >
-                        {savingEdit ? '保存并重索引中...' : '保存并重索引'}
+                        {t(savingEdit ? 'reader.saving' : 'reader.save')}
                       </Button>
                     </div>
                   </div>
                   <Input.TextArea
                     id="doc-preview-inline-editor"
                     name="doc_inline_markdown"
-                    aria-label="在线编辑文档 Markdown 正文"
+                    aria-label={t('reader.body')}
                     value={editDraft}
                     onChange={(e) => setEditDraft(e.target.value)}
                     onKeyDown={(e) => {
+                      if (e.key === 'Escape') {
+                        // A closing export menu can still intercept the drawer's Escape handler.
+                        e.stopPropagation()
+                        if (e.nativeEvent.isComposing || e.repeat || e.defaultPrevented) return
+                        e.preventDefault()
+                        void allowDiscard().then(allowed => { if (allowed) onClose() })
+                        return
+                      }
+                      if (e.nativeEvent.isComposing || e.repeat) return
                       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 's') {
                         e.preventDefault()
                         const saveBtn = readerScrollRef.current?.querySelector('button.ant-btn-primary') as HTMLButtonElement | null
@@ -1341,7 +1387,7 @@ export default function DocumentPreviewDrawer({
                         type="success"
                         showIcon
                         className="mb-5"
-                        title="自动摘要"
+                        title={t('reader.summary')}
                         description={<span className="text-xs leading-relaxed">{cleanSummary}</span>}
                       />
                     )

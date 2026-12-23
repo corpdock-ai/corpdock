@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { confirmAction } from '../lib/confirmDialog'
+import { useConfirmAction } from '../lib/confirmDialog'
 import {
   Alert,
   Button,
@@ -169,6 +169,7 @@ const PERSONA_OPTIONS = [
 ]
 
 export default function EvalWorkbench() {
+  const confirmAction = useConfirmAction()
   const [activeTab, setActiveTab] = useState<'suites' | 'benchmarks'>('suites')
   const [suites, setSuites] = useState<EvalSuite[]>([])
   const [models, setModels] = useState<ModelItem[]>([])

@@ -111,7 +111,7 @@ import {
   summarizeToolArgs,
 } from '../lib/agentRuntime'
 import { compactUsedCitations, groupCitationsByDocument } from '../lib/citations'
-import { confirmAction } from '../lib/confirmDialog'
+import { useConfirmAction } from '../lib/confirmDialog'
 import {
   VoiceRecognitionInstance,
   appendDictatedText,
@@ -1314,6 +1314,7 @@ export default function AgentChatPanel({
   currentUserId,
   currentUserRole,
 }: Props) {
+  const confirmAction = useConfirmAction()
   const draftStorageKey = chatDraftKey(currentUserId, compact, sessionId, agent?.id)
   const [draft, setDraft] = useState(() => readChatDraft(draftStorageKey))
   if (draft.key !== draftStorageKey) setDraft(readChatDraft(draftStorageKey))

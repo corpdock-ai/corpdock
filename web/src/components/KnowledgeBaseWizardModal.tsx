@@ -1,3 +1,4 @@
+import { useI18n } from '../i18n/I18nProvider'
 import { useEffect, useState } from 'react'
 import {
   Alert,
@@ -163,6 +164,7 @@ export default function KnowledgeBaseWizardModal({
 }: Props) {
   const [tab, setTab] = useState<WizardTab>('basic')
   const [saving, setSaving] = useState(false)
+  const { t } = useI18n()
   const [errMsg, setErrMsg] = useState('')
   const [catalogEngines, setCatalogEngines] = useState<ParserCatalogItem[]>([])
   const [storageDriver, setStorageDriver] = useState('rustfs (rustfs:9000/corpdock)')
@@ -426,12 +428,12 @@ export default function KnowledgeBaseWizardModal({
   async function handleSubmit() {
     if (!name.trim()) {
       setTab('basic')
-      setErrMsg('请填写知识库名称')
+      setErrMsg(t('kb.nameRequired'))
       return
     }
     if (!indexRAG && !indexWiki) {
       setTab('basic')
-      setErrMsg('请至少勾选一种索引策略（RAG 检索或 Wiki 知识库）')
+      setErrMsg(t('kb.policyRequired'))
       return
     }
     setErrMsg('')
@@ -626,10 +628,10 @@ export default function KnowledgeBaseWizardModal({
 
                 <div>
                   <div className="mb-1 font-semibold text-[#1F2329]">
-                    索引策略 <span className="text-rose-500">*</span>
+                    {t('kb.policyTitle')} <span className="text-rose-500">*</span>
                   </div>
                   <p className="mt-0 mb-2.5 text-[11px] text-[#8F959E]">
-                    配置文档上传后的处理管道，可以独立开启或关闭每种索引方式
+                    {t('kb.policyHelp')}
                   </p>
                   <div className="grid gap-3 sm:grid-cols-2">
                     <button
@@ -647,9 +649,9 @@ export default function KnowledgeBaseWizardModal({
                         {indexRAG && <Check className="h-3 w-3" />}
                       </span>
                       <div>
-                        <div className="text-xs font-semibold text-[#1F2329]">RAG 检索</div>
+                        <div className="text-xs font-semibold text-[#1F2329]">{t('kb.ragTitle')}</div>
                         <div className="mt-0.5 text-[11px] text-[#646A73]">
-                          对文档进行分块、向量化和关键词索引，支持混合检索
+                          {t('kb.ragIntro')}
                         </div>
                       </div>
                     </button>
@@ -676,7 +678,7 @@ export default function KnowledgeBaseWizardModal({
                           </Tag>
                         </div>
                         <div className="mt-0.5 text-[11px] text-[#646A73]">
-                          自动创建互相关联的团队文档空间，构建结构化知识体系
+                          {t('kb.wikiIntro')}
                         </div>
                       </div>
                     </button>
@@ -685,20 +687,20 @@ export default function KnowledgeBaseWizardModal({
 
                 <div>
                   <label htmlFor="kbw-name" className="mb-1.5 block font-semibold text-[#1F2329]">
-                    知识库名称 <span className="text-rose-500">*</span>
+                    {t('kb.libraryName')} <span className="text-rose-500">*</span>
                   </label>
                   <Input
                     id="kbw-name"
                     name="kb_name"
                     value={name}
                     onChange={(e) => setName(e.target.value)}
-                    placeholder="请输入知识库名称"
+                    placeholder={t('kb.nameHint')}
                   />
                 </div>
 
                 <div>
                   <label htmlFor="kbw-desc" className="mb-1.5 block font-semibold text-[#1F2329]">
-                    知识库描述
+                    {t('kb.libraryDescription')}
                   </label>
                   <Input.TextArea
                     id="kbw-desc"
@@ -708,7 +710,7 @@ export default function KnowledgeBaseWizardModal({
                     showCount
                     rows={3}
                     onChange={(e) => setDesc(e.target.value)}
-                    placeholder="请输入知识库描述（可选）"
+                    placeholder={t('kb.descHint')}
                   />
                 </div>
 

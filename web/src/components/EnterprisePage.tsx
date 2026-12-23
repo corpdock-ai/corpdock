@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { copyTextReliable } from '../lib/clipboard'
-import { confirmAction } from '../lib/confirmDialog'
+import { useConfirmAction } from '../lib/confirmDialog'
 import {
   Alert,
   Badge,
@@ -180,6 +180,7 @@ const ACTION_LABELS: Record<string, string> = {
 }
 
 export default function EnterprisePage({ section, agents, departments, onReloadGlobal }: Props) {
+  const confirmAction = useConfirmAction()
   const [messageApi, contextHolder] = message.useMessage()
   const [users, setUsers] = useState<UserItem[]>([])
   const [pwUserId, setPwUserId] = useState('')

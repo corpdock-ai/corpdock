@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { confirmAction } from '../lib/confirmDialog'
+import { useConfirmAction } from '../lib/confirmDialog'
 import {
   Alert,
   Button,
@@ -66,6 +66,7 @@ interface Props {
 }
 
 export default function DataSourcesPanel({ departments, currentUserRole }: Props) {
+  const confirmAction = useConfirmAction()
   const canManageDS = !currentUserRole || currentUserRole === 'super_admin' || currentUserRole === 'dept_admin'
   const [items, setItems] = useState<SQLDataSourceItem[]>([])
   const [name, setName] = useState('')

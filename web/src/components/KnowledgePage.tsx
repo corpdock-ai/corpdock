@@ -1,5 +1,7 @@
+import { documentProblemKey, uploadOutcome, indexJobState, vectorCoverage, type IndexJob } from '../lib/knowledgeIndex'
+import { documentPageSizes, type KnowledgeLocation, type KnowledgeTab } from '../lib/workspacePage'
 import { useKnowledgeUploadQueue } from '../lib/useKnowledgeUploadQueue'
-import { confirmAction } from '../lib/confirmDialog'
+import { useConfirmAction } from '../lib/confirmDialog'
 import { Suspense, lazy, useEffect, useRef, useState } from 'react'
 import { copyTextReliable } from '../lib/clipboard'
 import { droppedKnowledgeFiles, selectedKnowledgeFiles, type KnowledgeUploadFile } from '../lib/knowledgeUpload'
@@ -114,6 +116,10 @@ interface Props {
   departments: DepartmentItem[]
   currentUserRole?: string
   initialKbId?: string
+  initialKbTab?: KnowledgeTab
+  initialPagination?: KnowledgeLocation['pagination']
+  initialFocusDocId?: string
+  onLocationChange?: (location?: KnowledgeLocation) => void
   initialDocId?: string
   initialHighlightQuery?: string
   onConsumedInitial?: () => void
@@ -136,21 +142,31 @@ export default function KnowledgePage({
   departments,
   currentUserRole,
   initialKbId,
+  initialKbTab,
+  initialPagination,
+  initialFocusDocId,
+  onLocationChange,
   initialDocId,
   initialHighlightQuery,
   onConsumedInitial,
   onReloadGlobal,
 }: Props) {
+  const confirmAction = useConfirmAction()
   const [kbs, setKbs] = useState<KBItem[]>([])
   const [kbPage, setKbPage] = useState(1)
   const [kbPageSize, setKbPageSize] = useState(12)
   const [docPage, setDocPage] = useState(1)
-  const [docPageSize, setDocPageSize] = useState(15)
+  const [docPageSize, setDocPageSize] = useState(initialPagination?.pageSize ?? documentPageSizes[0])
+  const restoreDocPage = useRef<number | undefined>(undefined)
+  const [focusedDoc, setFocusedDoc] = useState<{ id: string } | null>(null)
+  const focusedButton = useRef<HTMLButtonElement>(null)
   const [selectedKbId, setSelectedKbId] = useState<string | null>(null)
-  const [detailTab, setDetailTab] = useState<'docs' | 'wiki' | 'graph' | 'images' | 'faq' | 'search' | 'settings' | 'plugins'>('docs')
+  const [detailTab, setDetailTab] = useState<KnowledgeTab>('docs')
   const [kbInfoOpen, setKbInfoOpen] = useState(false)
   const [docViewMode, setDocViewMode] = useState<'list' | 'grid'>('list')
-  const [toast, setToast] = useState('')
+  const [toast, setToast] = useState<{ text: string; level: 'success' | 'warning' | 'error' }>()
+  const toastTimer = useRef<number | undefined>(undefined)
+  useEffect(() => () => window.clearTimeout(toastTimer.current), [])
   const [reindexing, setReindexing] = useState(false)
   const [gapDrawerOpen, setGapDrawerOpen] = useState(false)
   const [permMatrixOpen, setPermMatrixOpen] = useState(false)
@@ -177,7 +193,7 @@ export default function KnowledgePage({
       const res = await apiJSON<any>('/api/v1/knowledge-bases/permission-matrix')
       setPermMatrixData(res)
     } catch (e: any) {
-      notify('加载权限矩阵失败：' + (e?.message || '仅管理员可查看'))
+      notifyFailure('加载权限矩阵失败：' + (e?.message || '仅管理员可查看'))
     } finally {
       setPermMatrixLoading(false)
     }
@@ -188,18 +204,26 @@ export default function KnowledgePage({
   const { t } = useI18n()
   const isAdmin = !currentUserRole || currentUserRole === 'super_admin' || currentUserRole === 'dept_admin'
 
-  const [pendingJumpDoc, setPendingJumpDoc] = useState<{ kbId: string; docId: string; query?: string } | null>(null)
+  const [pendingJumpDoc, setPendingJumpDoc] = useState<{ kbId: string; docId: string; query?: string; focusOnly?: boolean } | null>(null)
   const [previewHighlightQuery, setPreviewHighlightQuery] = useState<string>('')
 
   useEffect(() => {
     if (initialKbId && kbs.some((k) => k.id === initialKbId)) {
       setSelectedKbId(initialKbId)
-      if (initialDocId) {
-        setPendingJumpDoc({ kbId: initialKbId, docId: initialDocId, query: initialHighlightQuery })
+      setDetailTab(initialKbTab || 'docs')
+      resetDocumentFilters()
+      restoreDocPage.current = initialPagination?.page
+      const docId = initialFocusDocId || initialDocId
+      setPendingJumpDoc(docId
+        ? { kbId: initialKbId, docId, query: initialHighlightQuery, focusOnly: !!initialFocusDocId }
+        : null)
+      if (docId && selectedKbId === initialKbId) {
+        void loadDocs(initialKbId).catch(() => {})
       }
       onConsumedInitial?.()
     }
-  }, [initialKbId, initialDocId, initialHighlightQuery, kbs])
+  }, [initialKbId, initialKbTab, initialPagination, initialFocusDocId, initialDocId, initialHighlightQuery, kbs])
+
 
   useEffect(() => {
     if (!isAdmin) return
@@ -242,18 +266,44 @@ export default function KnowledgePage({
   const [docs, setDocs] = useState<KBDocItem[]>([])
 
   useEffect(() => {
-    if (!pendingJumpDoc || selectedKbId !== pendingJumpDoc.kbId) return
-    const targetDoc = docs.find((d) => d.id === pendingJumpDoc.docId)
-    if (targetDoc) {
-      setPreviewHighlightQuery(pendingJumpDoc.query || '')
-      setPreviewDoc(targetDoc)
+    if (!pendingJumpDoc) return
+    if (selectedKbId !== pendingJumpDoc.kbId) {
       setPendingJumpDoc(null)
+      return
     }
-  }, [pendingJumpDoc, selectedKbId, docs])
+    const index = docs.findIndex((d) => d.id === pendingJumpDoc.docId)
+    if (index < 0) return
+    setDocPage(Math.floor(index / docPageSize) + 1)
+    if (pendingJumpDoc.focusOnly) {
+      setFocusedDoc({ id: pendingJumpDoc.docId })
+    } else {
+      setPreviewHighlightQuery(pendingJumpDoc.query || '')
+      setPreviewDoc(docs[index])
+    }
+    setPendingJumpDoc(null)
+  }, [pendingJumpDoc, selectedKbId, docs, docPageSize])
+
+  useEffect(() => {
+    if (!focusedDoc) return
+    const frame = requestAnimationFrame(() => focusedButton.current?.scrollIntoView({ block: 'center' }))
+    const timer = window.setTimeout(() => setFocusedDoc(null), 4000)
+    return () => {
+      cancelAnimationFrame(frame)
+      clearTimeout(timer)
+    }
+  }, [focusedDoc])
   const [dragOverDocs, setDragOverDocs] = useState(false)
   const [docSearch, setDocSearch] = useState('')
   const [docTypeFilter, setDocTypeFilter] = useState<'all' | 'document' | 'faq'>('all')
   const [docTagFilter, setDocTagFilter] = useState('')
+
+  const savedDocPage = docSearch || docTagFilter || docTypeFilter !== 'all' ? 1 : docPage
+  useEffect(() => {
+    if (!initialKbId) onLocationChange?.(selectedKbId
+      ? { id: selectedKbId, tab: detailTab, pagination: { page: savedDocPage, pageSize: docPageSize } }
+      : undefined)
+  }, [selectedKbId, detailTab, initialKbId, onLocationChange, savedDocPage, docPageSize])
+
   const [selectedDocIds, setSelectedDocIds] = useState<string[]>([])
   const [reparsingDocId, setReparsingDocId] = useState<string | null>(null)
   const [retryingFailedDocs, setRetryingFailedDocs] = useState(false)
@@ -320,7 +370,7 @@ export default function KnowledgePage({
       loadDocs(selectedKB.id)
       loadReviewRadar()
     } catch (err: any) {
-      notify('批量复核失败：' + (err?.message || '未知错误'))
+      notifyFailure('批量复核失败：' + (err?.message || '未知错误'))
     } finally {
       setBatchBusy(false)
     }
@@ -336,11 +386,14 @@ export default function KnowledgePage({
       loadReviewRadar()
       if (selectedKB?.id === kbId) loadDocs(kbId)
     } catch (err: any) {
-      notify('复核更新失败：' + (err?.message || '未知错误'))
+      notifyFailure('复核更新失败：' + (err?.message || '未知错误'))
     }
   }
 
   const { uploadQueue, setUploadQueue, uploadingFile, beginUpload, endUpload } = useKnowledgeUploadQueue(selectedKbId)
+  const documentsById = new Map(docs.map(d => [d.id, d]))
+  const outcomes = uploadQueue.map(item => item.documentId ? uploadOutcome(documentsById.get(item.documentId)) : undefined)
+  const retryableDocs = docs.filter(d => (d.status === 'error' || d.status === 'failed') && d.object_key)
   const fileInputRef = useRef<HTMLInputElement>(null)
   const folderInputRef = useRef<HTMLInputElement>(null)
   const zipImportInputRef = useRef<HTMLInputElement>(null)
@@ -469,9 +522,25 @@ export default function KnowledgePage({
   const selectedKB = kbs.find((k) => k.id === selectedKbId) || null
   const deptLabel = (id: string) => departments.find((d) => d.id === id)?.name || id
 
-  function notify(msg: string) {
-    setToast(msg)
-    setTimeout(() => setToast(''), 3200)
+  function feedback() {
+    if (!toast) return null
+    const Icon = toast.level === 'success' ? CheckCircle2 : AlertTriangle
+    return (
+      <Tag role="status" color={toast.level} variant="filled" className="m-0 inline-flex max-w-sm items-center gap-1 whitespace-normal break-all text-xs">
+        <Icon className="h-3.5 w-3.5 shrink-0" />
+        {toast.text}
+      </Tag>
+    )
+  }
+
+  function notify(msg: string, level: 'success' | 'warning' | 'error' = 'success') {
+    setToast({ text: msg, level })
+    window.clearTimeout(toastTimer.current)
+    toastTimer.current = window.setTimeout(() => setToast(undefined), 3200)
+  }
+
+  function notifyFailure(msg: string) {
+    notify(msg, 'error')
   }
 
   async function refreshKBs(): Promise<KBItem[]> {
@@ -492,15 +561,40 @@ export default function KnowledgePage({
 
   const currentKb = useRef(selectedKbId)
   currentKb.current = selectedKbId
-  const docLoadSequence = useRef(0)
+  const [docLoad, setDocLoad] = useState<'loading' | 'ready' | 'error'>('loading')
+  const docRequest = useRef<AbortController | null>(null)
+  const pageSizeRef = useRef(docPageSize)
+  pageSizeRef.current = docPageSize
+  useEffect(() => () => {
+    docRequest.current?.abort()
+    docRequest.current = null
+  }, [selectedKbId])
 
   async function loadDocs(kbId: string) {
     if (currentKb.current !== kbId) return
-    const request = ++docLoadSequence.current
-    const res = await apiJSON<{ items: KBDocItem[] }>(`/api/v1/knowledge-bases/${kbId}/documents`)
-    if (request !== docLoadSequence.current || currentKb.current !== kbId) return
+    docRequest.current?.abort()
+    const request = new AbortController()
+    docRequest.current = request
+    const timeout = window.setTimeout(() => request.abort(), 30000)
+    let res: { items: KBDocItem[] }
+    try {
+      res = await apiJSON(`/api/v1/knowledge-bases/${kbId}/documents`, { signal: request.signal })
+      if (docRequest.current !== request || currentKb.current !== kbId) return
+    } catch {
+      if (docRequest.current === request && currentKb.current === kbId) setDocLoad('error')
+      return
+    } finally {
+      window.clearTimeout(timeout)
+      if (docRequest.current === request) docRequest.current = null
+    }
+    setDocLoad('ready')
     const list = res.items || []
+    if (docs.some(isProcessing) &&
+        !list.some(isProcessing)) {
+      void refreshKBs().catch(() => {})
+    }
     setDocs(list)
+    setDocPage(page => Math.min(page, Math.max(1, Math.ceil(list.length / pageSizeRef.current))))
     setSelectedDocIds((prev) => prev.filter((id) => list.some((d) => d.id === id)))
   }
 
@@ -509,16 +603,40 @@ export default function KnowledgePage({
     loadPlugins().catch(() => {})
   }, [])
 
+  function resetDocumentSelection() {
+    setSelectedDocIds([])
+    setDocPage(1)
+  }
+
+  function resetDocumentFilters() {
+    resetDocumentSelection()
+    setDocSearch('')
+    setDocTagFilter('')
+    setDocTypeFilter('all')
+  }
+
   useEffect(() => {
     setDocs([])
-    setSelectedDocIds([])
+    setDocLoad('loading')
+    resetDocumentFilters()
+    setFocusedDoc(null)
+    if (selectedKbId && restoreDocPage.current) {
+      setDocPage(restoreDocPage.current)
+      restoreDocPage.current = undefined
+    }
   }, [selectedKbId])
+
+  // A batch may have begun on a previous mount. Refresh the currently visible list on each receipt.
+  const receivedCount = uploadQueue.filter(item => item.status === 'done').length
+  const activeLibrary = selectedKB?.id
+  useEffect(() => {
+    if (activeLibrary) void loadDocs(activeLibrary).catch(() => {})
+  }, [activeLibrary, receivedCount])
 
   useEffect(() => {
     if (selectedKB) {
       setCfgForm({ ...selectedKB })
       setTestDocIds([])
-      loadDocs(selectedKB.id).catch(() => {})
       setTestMode((selectedKB.retrieval_mode as any) || 'hybrid')
       setTestVecW(selectedKB.vector_weight ?? 0.65)
       setTestThreshold(selectedKB.similarity_threshold ?? 0.18)
@@ -568,7 +686,7 @@ export default function KnowledgePage({
       }
       onReloadGlobal?.()
     } catch (err: any) {
-      notify('保存知识库配置失败：' + (err?.message || '请检查权限或参数'))
+      notifyFailure('保存知识库配置失败：' + (err?.message || '请检查权限或参数'))
     }
   }
 
@@ -580,22 +698,25 @@ export default function KnowledgePage({
       refreshKBs()
       onReloadGlobal?.()
     } catch (err: any) {
-      notify(err?.message || '删除知识库失败')
+      notifyFailure(err?.message || '删除知识库失败')
     }
   }
 
   async function uploadFiles(list: KnowledgeUploadFile[]) {
-    if (!selectedKB || list.length === 0 || !beginUpload()) return
-    setDocPage(1)
-    setUploadQueue(list.map(({ file, sourcePath }) => ({ name: sourcePath || file.name, status: 'pending' })))
+    if (!selectedKB || list.length === 0) return
+    const signal = beginUpload()
+    if (!signal) return
+    if (currentKb.current === selectedKB.id) resetDocumentFilters()
+    setUploadQueue(list.map(({ file, sourcePath }, slot) => ({ slot, name: sourcePath || file.name, status: 'pending' })))
     let successCount = 0
     try {
       for (let idx = 0; idx < list.length; idx++) {
+        if (signal.aborted) return
         const { file, sourcePath } = list[idx]
         const expectedChannel = pickExpectedEngineLabel(file.name, selectedKB.parser_engine_rules)
         setUploadQueue((prev) =>
-          prev.map((it, i) =>
-            i === idx ? { ...it, status: 'uploading', detail: `上传中（渠道：${expectedChannel}）...` } : it,
+          prev.map(it =>
+            it.slot === idx ? { ...it, status: 'uploading', detail: `上传中（渠道：${expectedChannel}）...` } : it,
           ),
         )
         try {
@@ -604,22 +725,23 @@ export default function KnowledgePage({
           if (sourcePath) fd.append('source_path', sourcePath)
           const res = await fetch(`/api/v1/knowledge-bases/${selectedKB.id}/upload?background=1`, {
             method: 'POST',
+            signal,
             headers: apiHeaders(),
             body: fd,
           })
           const data = await res.json()
+          if (signal.aborted) return
           if (!res.ok) {
             setUploadQueue((prev) =>
-              prev.map((it, i) =>
-                i === idx ? { ...it, status: 'error', detail: data.error || res.statusText } : it,
+              prev.map(it =>
+                it.slot === idx ? { ...it, status: 'error', detail: data.error || res.statusText } : it,
               ),
             )
           } else {
             successCount++
             if (res.status === 202) {
-              setUploadQueue(prev => prev.map((it, i) => i === idx
-                ? { ...it, status: 'done', detail: '已上传，处理进度见文档列表' } : it))
-              void loadDocs(selectedKB.id).catch(() => {})
+              setUploadQueue(prev => prev.map(it => it.slot === idx
+                ? { ...it, status: 'done', documentId: data.id, detail: t('kb.uploadReceived') } : it))
               continue
             }
             const chunkCnt = data.chunk_count ?? data.chunks ?? 0
@@ -632,30 +754,30 @@ export default function KnowledgePage({
               ? `${ch.requestedLabel || '原渠道'}失败，${ch.label} · ${chunkCnt} 切片${imgCnt ? ` · ${imgCnt} 图` : ''}${durText}`
               : `${ch.label} · ${chunkCnt} 切片${imgCnt ? ` · ${imgCnt} 图` : ''}${durText}`
             setUploadQueue((prev) =>
-              prev.map((it, i) =>
-                i === idx
+              prev.map(it =>
+                it.slot === idx
                   ? { ...it, status: 'done', detail, fallback: ch.isFallback, fallbackReason: ch.fallbackReason }
                   : it,
               ),
             )
           }
         } catch (err: any) {
+          if (signal.aborted) return
           setUploadQueue((prev) =>
-            prev.map((it, i) => (i === idx ? { ...it, status: 'error', detail: err?.message || '网络异常' } : it)),
+            prev.map(it => (it.slot === idx ? { ...it, status: 'error', detail: err?.message || '网络异常' } : it)),
           )
         }
       }
       if (successCount < list.length) {
         window.dispatchEvent(new CustomEvent('corpdock:upload-error', { detail: {
           id: 'upload-' + Date.now(), kind: 'document', level: 'error',
-          title: `上传失败 · ${selectedKB.name}`,
-          summary: `${list.length} 个文件中有 ${list.length - successCount} 个失败，请查看上传队列`,
+          title: t('kb.sendError') + ' · ' + selectedKB.name,
+          summary: t('kb.sendFailures', { total: list.length, failed: list.length - successCount }),
           created_at: new Date().toISOString(), target_nav: 'knowledge', target_id: selectedKB.id,
         } }))
       }
       if (successCount > 0) {
-        loadDocs(selectedKB.id)
-        refreshKBs()
+        void refreshKBs().catch(() => {})
         onReloadGlobal?.()
       }
     } finally {
@@ -669,7 +791,7 @@ export default function KnowledgePage({
 
   async function uploadPasteDoc() {
     if (!selectedKB || !docFilename.trim() || !docContent.trim()) {
-      notify('请完整填写文档标题与正文内容')
+      notify('请完整填写文档标题与正文内容', 'warning')
       return
     }
     try {
@@ -684,13 +806,13 @@ export default function KnowledgePage({
       loadDocs(selectedKB.id)
       refreshKBs()
     } catch (e: any) {
-      notify('文档入库失败：' + (e?.message || '请稍后重试'))
+      notifyFailure('文档入库失败：' + (e?.message || '请稍后重试'))
     }
   }
 
   async function importFAQ() {
     if (!selectedKB || !faqRawText.trim()) {
-      notify('请先粘贴或输入 FAQ 问答内容')
+      notify('请先粘贴或输入 FAQ 问答内容', 'warning')
       return
     }
     try {
@@ -706,44 +828,57 @@ export default function KnowledgePage({
       loadDocs(selectedKB.id)
       refreshKBs()
     } catch (e: any) {
-      notify('导入 FAQ 失败：' + (e?.message || '请检查格式或权限'))
+      notifyFailure('导入 FAQ 失败：' + (e?.message || '请检查格式或权限'))
     }
   }
 
-  async function deleteDoc({ id: docId, filename }: KBDocItem) {
+  function confirmDocumentDeletion(items: KBDocItem[]) {
+    return confirmAction({
+      title: t('kb.removeDocs', { count: items.length }),
+      content: (
+        <>
+          <p>{t('kb.removeInfo')}</p>
+          <ul className="mt-2 max-h-48 list-disc overflow-y-auto pl-5" data-i18n-ignore="true">
+            {items.map(item => <li key={item.id} className="break-all">{item.filename}</li>)}
+          </ul>
+        </>
+      ),
+      okText: t('common.delete'),
+      danger: true,
+    })
+  }
+
+  async function deleteDoc(item: KBDocItem) {
+    const docId = item.id
     if (!selectedKB || !isAdmin) return
     try {
-      const confirmed = await confirmAction({
-        title: '确认删除文档？',
-        content: `将删除「${filename}」及其所有切片。此操作不可撤销。`,
-        okText: '确认删除',
-        cancelText: '取消',
-        danger: true,
-      })
+      const confirmed = await confirmDocumentDeletion([item])
       if (!confirmed) return
       await apiJSON(`/api/v1/knowledge-bases/${selectedKB.id}/documents/${docId}`, { method: 'DELETE' })
-      notify('文档及其切片与对象存储归档已删除')
+      setUploadQueue(prev => prev.filter(item => item.documentId !== docId))
+      notify(t('kb.removeDone', { count: 1 }))
       loadDocs(selectedKB.id)
       refreshKBs()
     } catch (e: any) {
-      notify('删除文档失败：' + (e?.message || '请稍后重试'))
+      notifyFailure('删除文档失败：' + (e?.message || '请稍后重试'))
     }
   }
 
   // Auto-poll document list while any document in the active KB is indexing/pending so progress updates live
   useEffect(() => {
     if (!selectedKbId) return
-    const hasIndexing = docs.some((d) => d.status === 'indexing' || d.status === 'pending')
-    if (!hasIndexing) return
+    const hasIndexing = docs.some(isProcessing)
+    if (!hasIndexing && docLoad !== 'error') return
     const timer = window.setInterval(() => {
-      loadDocs(selectedKbId).catch(() => {})
-    }, 4000)
+      // A slow response must be allowed to finish before the next poll.
+      if (!docRequest.current) void loadDocs(selectedKbId)
+    }, docLoad === 'error' ? 15000 : 4000)
     return () => window.clearInterval(timer)
-  }, [selectedKbId, docs])
+  }, [selectedKbId, docs, docLoad])
 
   async function retryAllFailedDocs() {
     if (!selectedKB || retryingFailedDocs) return
-    const failed = docs.filter((d) => d.status === 'error' || d.status === 'failed')
+    const failed = retryableDocs
     if (failed.length === 0) return
     setRetryingFailedDocs(true)
     let okCount = 0
@@ -757,7 +892,8 @@ export default function KnowledgePage({
           // continue remaining failed docs
         }
       }
-      notify(`已提交后台重试 ${okCount} / ${failed.length} 篇`)
+      const result = t('kb.retryBatch', { done: okCount, total: failed.length })
+      notify(result, okCount === failed.length ? 'success' : 'warning')
       await loadDocs(selectedKB.id)
       refreshKBs()
     } finally {
@@ -766,21 +902,30 @@ export default function KnowledgePage({
     }
   }
 
+  function isProcessing(d: KBDocItem) {
+    return d.status === 'pending' || d.status === 'indexing'
+  }
+
   function processingStatus(d: KBDocItem, fallback: boolean) {
-    if (d.status === 'pending' || d.status === 'indexing') {
-      return <Badge status="processing" text={d.status === 'pending' ? '排队中' : '后台处理中'} />
+    if (isProcessing(d)) {
+      return <Badge status="processing" text={d.status === 'pending' ? t('kb.queued') : t('kb.working')} />
     }
     if (d.status === 'failed' || d.status === 'error') {
       return (
         <span onClick={e => e.stopPropagation()}>
-          <Badge status="error" text="处理失败" />
+          <Tooltip title={t(documentProblemKey(d))}>
+            <Badge status="error" text={t('kb.processingError')} />
+          </Tooltip>
           {isAdmin && d.object_key && (
-            <Button size="small" type="link" loading={reparsingDocId === d.id} onClick={() => reparseDoc(d)}>
-              重试
+            <Button size="small" type="link" disabled={retryingFailedDocs || !!reparsingDocId} loading={reparsingDocId === d.id} onClick={() => reparseDoc(d)}>
+              {t('kb.retry')}
             </Button>
           )}
         </span>
       )
+    }
+    if (vectorCoverage(d).missing > 0) {
+      return <Tooltip title={t('kb.vectorHelp')}><Badge status="warning" text={t('kb.vectorMissing')} /></Tooltip>
     }
     return <Badge status={fallback ? 'warning' : 'success'} text="已完成" />
   }
@@ -791,7 +936,7 @@ export default function KnowledgePage({
     try {
       if (doc.status === 'failed' || doc.status === 'error') {
         await apiJSON(`/api/v1/knowledge-bases/${selectedKB.id}/documents/${doc.id}/reparse?retry=1`, { method: 'POST' })
-        notify('已使用原件提交后台重试')
+        notify(t('kb.retryCopy'))
         await loadDocs(selectedKB.id)
         return
       }
@@ -812,14 +957,18 @@ export default function KnowledgePage({
       loadDocs(selectedKB.id)
       refreshKBs()
     } catch (e: any) {
-      notify(`重解析失败：${e?.message || '未知错误'}`)
+      notifyFailure(`重解析失败：${e?.message || '未知错误'}`)
     } finally {
       setReparsingDocId(null)
     }
   }
 
   async function batchDeleteSelectedDocs() {
-    if (!selectedKB || selectedDocIds.length === 0) return
+    if (!selectedKB || !isAdmin || batchBusy || selectedDocIds.length === 0) return
+    const ids = new Set(selectedDocIds)
+    const selected = docs.filter(doc => ids.has(doc.id))
+    if (selected.length !== ids.size || !await confirmDocumentDeletion(selected)) return
+    if (currentKb.current !== selectedKB.id) return
     setBatchBusy(true)
     try {
       const res = await apiJSON<{ deleted_count: number; object_gc_count?: number }>(
@@ -829,15 +978,19 @@ export default function KnowledgePage({
           body: JSON.stringify({ doc_ids: selectedDocIds }),
         },
       )
+      if (res.deleted_count === selectedDocIds.length) {
+        setUploadQueue(prev => prev.filter(item => !item.documentId || !selectedDocIds.includes(item.documentId)))
+      }
       setSelectedDocIds([])
       notify(
-        `已批量删除 ${res.deleted_count} 篇文档${res.object_gc_count ? `（回收 ${res.object_gc_count} 个对象原件）` : ''}`,
+        t('kb.removeDone', { count: res.deleted_count }) +
+          (res.object_gc_count ? t('kb.objectsReclaimed', { count: res.object_gc_count }) : ''),
       )
       loadDocs(selectedKB.id)
       refreshKBs()
       onReloadGlobal?.()
     } catch (e: any) {
-      notify(`批量删除失败：${e?.message || '权限不足或网络异常'}`)
+      notifyFailure(`批量删除失败：${e?.message || '权限不足或网络异常'}`)
     } finally {
       setBatchBusy(false)
     }
@@ -850,7 +1003,7 @@ export default function KnowledgePage({
       .map((s) => s.trim().replace(/^#/, ''))
       .filter(Boolean)
     if (tags.length === 0 && batchTagMode === 'append') {
-      notify('请输入至少一个标签名称')
+      notify('请输入至少一个标签名称', 'warning')
       return
     }
     setBatchBusy(true)
@@ -867,7 +1020,7 @@ export default function KnowledgePage({
       notify(`已为 ${res.updated_count} 篇文档${batchTagMode === 'replace' ? '覆写' : '追加'}标签`)
       loadDocs(selectedKB.id)
     } catch (e: any) {
-      notify(`批量打标失败：${e?.message || '未知错误'}`)
+      notifyFailure(`批量打标失败：${e?.message || '未知错误'}`)
     } finally {
       setBatchBusy(false)
     }
@@ -876,7 +1029,7 @@ export default function KnowledgePage({
   async function applyMoveOrCopyDocs() {
     if (!selectedKB || selectedDocIds.length === 0) return
     if (!moveTargetKBId || moveTargetKBId === selectedKB.id) {
-      notify('请选择一个不同的目标知识库')
+      notify('请选择一个不同的目标知识库', 'warning')
       return
     }
     setBatchBusy(true)
@@ -902,7 +1055,7 @@ export default function KnowledgePage({
       refreshKBs()
       onReloadGlobal?.()
     } catch (e: any) {
-      notify(`跨库${moveMode === 'move' ? '移动' : '复制'}失败：${e?.message || '权限不足或网络异常'}`)
+      notifyFailure(`跨库${moveMode === 'move' ? '移动' : '复制'}失败：${e?.message || '权限不足或网络异常'}`)
     } finally {
       setBatchBusy(false)
     }
@@ -920,7 +1073,7 @@ export default function KnowledgePage({
       )
       setChunks(res.items || [])
     } catch (e: any) {
-      notify(`加载文档切片失败：${e?.message || '请稍后重试'}`)
+      notifyFailure(`加载文档切片失败：${e?.message || '请稍后重试'}`)
     }
   }
 
@@ -928,7 +1081,7 @@ export default function KnowledgePage({
     if (!inspectDoc) return
     const text = newChunkContent.trim()
     if (!text) {
-      notify('请输入补充切片正文')
+      notify('请输入补充切片正文', 'warning')
       return
     }
     setCreatingChunk(true)
@@ -948,7 +1101,7 @@ export default function KnowledgePage({
       if (selectedKB) loadDocs(selectedKB.id)
       refreshKBs()
     } catch (e: any) {
-      notify(`补增切片失败：${e?.message || '需部门主管或超管权限'}`)
+      notifyFailure(`补增切片失败：${e?.message || '需部门主管或超管权限'}`)
     } finally {
       setCreatingChunk(false)
     }
@@ -965,7 +1118,7 @@ export default function KnowledgePage({
       notify(newText !== ch.content && ch.chunk_type !== 'parent' ? '切片已更新并自动重新计算 1024 维向量' : '切片已更新')
       if (inspectDoc) await openChunkInspector(inspectDoc)
     } catch (e: any) {
-      notify(`更新切片失败：${e?.message || '需部门主管或超管权限'}`)
+      notifyFailure(`更新切片失败：${e?.message || '需部门主管或超管权限'}`)
     } finally {
       setBusyChunkId(null)
     }
@@ -980,34 +1133,39 @@ export default function KnowledgePage({
       if (selectedKB) loadDocs(selectedKB.id)
       refreshKBs()
     } catch (e: any) {
-      notify(`删除切片失败：${e?.message || '需部门主管或超管权限'}`)
+      notifyFailure(`删除切片失败：${e?.message || '需部门主管或超管权限'}`)
     } finally {
       setBusyChunkId(null)
     }
   }
 
-  async function pollReindexStatus(kbId?: string) {
+  async function pollReindexStatus(jobId: string, kbId?: string) {
     const statusUrl = kbId
       ? `/api/v1/knowledge-bases/reindex/status?kb_id=${encodeURIComponent(kbId)}`
       : '/api/v1/knowledge-bases/reindex/status'
-    for (let i = 0; i < 180; i++) {
+    let misses = 0
+    for (let i = 0; i < 450; i++) {
       await new Promise((r) => setTimeout(r, 2000))
-      const st = await apiJSON<{
-        running?: boolean
-        job?: { status: string; message?: string; error?: string; result?: { message?: string } }
-      }>(statusUrl).catch(() => null)
+      const st = await apiJSON<{ job?: IndexJob }>(statusUrl).catch(() => null)
       const j = st?.job
-      if (!j || j.status === 'completed') {
+      const state = indexJobState(j, jobId)
+      if (state === 'unknown') {
+        if (++misses >= 3) return notify(t('kb.jobUnknown'), 'warning')
+        continue
+      }
+      misses = 0
+      if (state === 'complete') {
         notify(j?.result?.message || '语义向量重索引已完成')
         refreshKBs()
         if (selectedKB) loadDocs(selectedKB.id)
         return
       }
-      if (j.status === 'failed') {
-        notify(`失败：${j.error || j.message || '后台重算向量失败'}`)
+      if (state === 'failed') {
+        notifyFailure(`失败：${j?.error || j?.message || '后台重算向量失败'}`)
         return
       }
     }
+    notify(t('kb.jobUnknown'), 'warning')
   }
 
   async function reindexVectors(kbId?: string) {
@@ -1016,21 +1174,24 @@ export default function KnowledgePage({
       const url = kbId
         ? `/api/v1/knowledge-bases/reindex?kb_id=${encodeURIComponent(kbId)}&async=true`
         : '/api/v1/knowledge-bases/reindex?async=true'
-      const res = await apiJSON<{ ok: boolean; async?: boolean; message?: string; error?: string }>(url, {
+      const res = await apiJSON<{ ok: boolean; async?: boolean; job?: IndexJob; message?: string; error?: string }>(url, {
         method: 'POST',
       })
       if (!res.ok) {
-        notify(`失败：${res.error || '重算启动失败'}`)
+        notifyFailure(`失败：${res.error || '重算启动失败'}`)
         return
       }
       if (res.async) {
         notify('已在后台启动语义向量重算（刷新页面不中断）...')
-        await pollReindexStatus(kbId)
+        if (!res.job?.id) return notify(t('kb.jobUnknown'), 'warning')
+        await pollReindexStatus(res.job.id, kbId)
       } else {
         notify(res.message || '本库语义重索引完成')
         refreshKBs()
         if (selectedKB) loadDocs(selectedKB.id)
       }
+    } catch {
+      notify(t('kb.jobUnknown'), 'warning')
     } finally {
       setReindexing(false)
     }
@@ -1049,7 +1210,7 @@ export default function KnowledgePage({
       })
       const data = await res.json().catch(() => ({}))
       if (!res.ok) {
-        notify(`ZIP 导入失败：${data.error || res.statusText}`)
+        notifyFailure(`ZIP 导入失败：${data.error || res.statusText}`)
       } else {
         notify(data.message || `已批量导入 ${data.imported_docs ?? 0} 篇文档`)
         loadDocs(selectedKB.id)
@@ -1156,7 +1317,7 @@ export default function KnowledgePage({
   async function submitPromoteSearchToEval() {
     const target = evalSuites.find((s) => s.id === promoteSuiteId)
     if (!target || !promotePrompt.trim()) {
-      notify('请选择目标评测集并填写测试提问')
+      notify('请选择目标评测集并填写测试提问', 'warning')
       return
     }
     setPromotingEval(true)
@@ -1186,7 +1347,7 @@ export default function KnowledgePage({
       setPromoteEvalOpen(false)
       notify(`已沉淀至评测集「${target.name}」（共 ${merged.length} 条回归用例）`)
     } catch (e: any) {
-      notify(`沉淀失败：${e?.message || '请确认已创建评测集且拥有管理权限'}`)
+      notifyFailure(`沉淀失败：${e?.message || '请确认已创建评测集且拥有管理权限'}`)
     } finally {
       setPromotingEval(false)
     }
@@ -1235,7 +1396,7 @@ export default function KnowledgePage({
       )
       const fullText = (detail.raw_markdown || '').trim()
       if (!fullText) {
-        notify('该文档暂无可预览的解析正文')
+        notify('该文档暂无可预览的解析正文', 'warning')
         return
       }
       const truncated = fullText.length > 24000 ? fullText.slice(0, 24000) : fullText
@@ -1246,7 +1407,7 @@ export default function KnowledgePage({
         notify(`已载入「${detail.filename}」前 24,000 字进行实时切片预览`)
       }
     } catch (e: any) {
-      notify('载入文档原文失败：' + (e?.message || '请稍后重试'))
+      notifyFailure('载入文档原文失败：' + (e?.message || '请稍后重试'))
     } finally {
       setPreviewLoading(false)
     }
@@ -1272,7 +1433,7 @@ export default function KnowledgePage({
       notify('Rerank 精排与 RAGFlow 外接插件配置已加密保存')
       loadPlugins()
     } catch (err: any) {
-      notify('保存插件配置失败：' + (err?.message || '仅超管可保存，请检查服务地址合规性'))
+      notifyFailure('保存插件配置失败：' + (err?.message || '仅超管可保存，请检查服务地址合规性'))
     }
   }
 
@@ -1408,10 +1569,7 @@ export default function KnowledgePage({
 
   // ==================== VIEW 2: KB DETAIL WORKBENCH ====================
   if (selectedKB) {
-    const searchableChunks = Math.max(0, (selectedKB.chunk_count ?? 0) - (selectedKB.parent_chunk_count ?? 0))
-    const vectorPct = searchableChunks
-      ? Math.min(100, Math.round(((selectedKB.vector_count ?? 0) / searchableChunks) * 100))
-      : 100
+    const kbCoverage = vectorCoverage(selectedKB)
 
     const primaryTabs: Array<{ id: 'docs' | 'wiki' | 'graph' | 'images' | 'faq'; label: string; icon: any }> =
       selectedKB.kb_type === 'faq'
@@ -1445,7 +1603,7 @@ export default function KnowledgePage({
       key: k.id,
       label: (
         <div className="flex items-center justify-between gap-4 text-xs">
-          <span className={k.id === selectedKB.id ? 'font-semibold text-[#0B7A56]' : 'text-[#1F2329]'}>{k.name}</span>
+          <span data-i18n-ignore="true" className={k.id === selectedKB.id ? 'font-semibold text-[#0B7A56]' : 'text-[#1F2329]'}>{k.name}</span>
           <span className="font-mono text-[11px] text-[#8F959E]">{k.doc_count} 篇</span>
         </div>
       ),
@@ -1526,10 +1684,14 @@ export default function KnowledgePage({
           <div className="rounded-md bg-[#F8F9FB] p-2.5">
             <div className="text-[#8F959E]">向量索引覆盖</div>
             <div className="mt-0.5 font-mono text-sm font-bold text-[#0D9468]">
-              {vectorPct}%{' '}
-              <span className="text-[10px] font-normal text-[#8F959E]">
-                ({selectedKB.vector_count ?? 0}/{searchableChunks})
-              </span>
+              {kbCoverage.percent === null ? t('kb.noVectors') : (
+                <>
+                  {kbCoverage.percent}%{' '}
+                  <span className="text-[10px] font-normal text-[#8F959E]">
+                    ({kbCoverage.embedded}/{kbCoverage.eligible})
+                  </span>
+                </>
+              )}
             </div>
           </div>
           <div className="rounded-md bg-[#F8F9FB] p-2.5">
@@ -1615,7 +1777,7 @@ export default function KnowledgePage({
                 `corpdock-kb-${selectedKB.id}.zip`,
               )
                 .then(() => notify('已导出知识库全量备份 ZIP（含文档、FAQ 与图谱）'))
-                .catch((e) => notify('导出失败：' + e.message))
+                .catch((e) => notifyFailure('导出失败：' + e.message))
             }}
           >
             导出知识库完整备份 ZIP
@@ -1633,7 +1795,7 @@ export default function KnowledgePage({
                 `corpdock-kb-${selectedKB.id}-ledger.csv`,
               )
                 .then(() => notify('知识库文档与制度复核台账 CSV 已导出（UTF-8 BOM）'))
-                .catch((e) => notify('导出台账失败：' + e.message))
+                .catch((e) => notifyFailure('导出台账失败：' + e.message))
             }}
           >
             导出制度复核台账 CSV
@@ -1712,7 +1874,7 @@ export default function KnowledgePage({
                           type="button"
                           className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-sm font-semibold text-[#1F2329] transition hover:bg-black/[0.04]"
                         >
-                          <span className="max-w-[240px] truncate">{selectedKB.name}</span>
+                          <span data-i18n-ignore="true" className="max-w-[240px] truncate">{selectedKB.name}</span>
                           <ChevronDown className="h-3.5 w-3.5 text-[#8F959E]" />
                         </button>
                       </Dropdown>
@@ -1741,12 +1903,7 @@ export default function KnowledgePage({
             </div>
 
             <Space size={6} wrap>
-              {toast && (
-                <Tag color="success" variant="filled" className="m-0 inline-flex items-center gap-1 text-xs">
-                  <CheckCircle2 className="h-3.5 w-3.5" />
-                  {toast}
-                </Tag>
-              )}
+              {feedback()}
               {isSecondaryTool && (
                 <Tag
                   color="success"
@@ -1846,7 +2003,7 @@ export default function KnowledgePage({
         {/* TAB: DOCUMENT IMAGE GALLERY */}
         {detailTab === 'images' && (
           <Suspense fallback={<KBPanelLoader />}>
-            <KBImageGalleryPanel
+            <KBImageGalleryPanel key={selectedKB.id}
               kbId={selectedKB.id}
               onOpenDocument={(docId, highlightHint) => {
                 const found = docs.find((d) => d.id === docId)
@@ -1875,6 +2032,19 @@ export default function KnowledgePage({
               return true
             })
             const pagedDocs = paginateItems(filteredDocs, docPage, docPageSize)
+            const listError = docLoad === 'error' && (
+              <Alert
+                type="warning" showIcon
+                title={t(docs.length ? 'kb.docsStale' : 'kb.docsError')}
+                action={<Button size="small" onClick={() => {
+                  setDocLoad('loading')
+                  void loadDocs(selectedKB.id)
+                }}>{t('kb.retry')}</Button>}
+              />
+            )
+            const emptyDocs = listError || (docLoad === 'loading'
+              ? <span role="status">{t('common.loading')}</span>
+              : <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={t(docs.length ? 'kb.docsNoMatch' : 'kb.docsEmpty')} />)
 
             return (
               <div
@@ -1891,7 +2061,7 @@ export default function KnowledgePage({
                   e.preventDefault()
                   setDragOverDocs(false)
                   if (uploadingFile) return
-                  void droppedKnowledgeFiles(e.dataTransfer).then(uploadFiles).catch(() => notify(t('kbFolder.readFailed')))
+                  void droppedKnowledgeFiles(e.dataTransfer).then(uploadFiles).catch(() => notifyFailure(t('kbFolder.readFailed')))
                 }}
               >
                 {dragOverDocs && (
@@ -1909,14 +2079,15 @@ export default function KnowledgePage({
                   left={
                     <>
                       <Tag variant="filled" className="m-0 text-[11px]">
-                        共 {docs.length} 篇文档
+                        {docLoad !== 'ready' && !docs.length ? '—'
+                          : docs.length === 1 ? t('kb.oneDoc') : t('kb.docCount', { count: docs.length })}
                       </Tag>
                       {allTags.length > 0 && (
                         <div className="flex flex-wrap items-center gap-1 pl-1">
                           {docTagFilter && (
                             <Tag
                               closable
-                              onClose={() => setDocTagFilter('')}
+                              onClose={() => { resetDocumentSelection(); setDocTagFilter('') }}
                               color="success"
                               variant="filled"
                               className="m-0 text-[11px]"
@@ -1931,7 +2102,7 @@ export default function KnowledgePage({
                               <Tag.CheckableTag
                                 key={tg}
                                 checked={false}
-                                onChange={() => setDocTagFilter(tg)}
+                                onChange={() => { resetDocumentSelection(); setDocTagFilter(tg) }}
                                 className="m-0 rounded border border-[#EAECEF] bg-[#F8F9FB] text-[11px]"
                               >
                                 #{tg}
@@ -1951,7 +2122,7 @@ export default function KnowledgePage({
                         value={docSearch}
                         onChange={(e) => {
                           setDocSearch(e.target.value)
-                          setDocPage(1)
+                          resetDocumentSelection()
                         }}
                         prefix={<Search className="h-3.5 w-3.5 text-[#8F959E]" />}
                         placeholder="搜索文档名称..."
@@ -1961,8 +2132,8 @@ export default function KnowledgePage({
                         size="small"
                         value={docTypeFilter}
                         onChange={(val) => {
-                          setDocTypeFilter(val as any)
-                          setDocPage(1)
+                          setDocTypeFilter(val as typeof docTypeFilter)
+                          resetDocumentSelection()
                         }}
                         options={[
                           { value: 'all', label: '全部' },
@@ -1973,7 +2144,7 @@ export default function KnowledgePage({
                       <Segmented
                         size="small"
                         value={docViewMode}
-                        onChange={(val) => setDocViewMode(val as 'list' | 'grid')}
+                        onChange={(val) => { setSelectedDocIds([]); setDocViewMode(val as 'list' | 'grid') }}
                         options={[
                           { value: 'list', icon: <List className="h-3.5 w-3.5" /> },
                           { value: 'grid', icon: <LayoutGrid className="h-3.5 w-3.5" /> },
@@ -1981,7 +2152,7 @@ export default function KnowledgePage({
                       />
                       <Dropdown menu={{ items: addDocMenuItems }} trigger={['click']} disabled={uploadingFile}>
                         <Button type="primary" loading={uploadingFile} icon={<Plus className="h-3.5 w-3.5" />}>
-                          {uploadingFile ? '上传中...' : '添加文档'}
+                          {uploadingFile ? t('kb.sending') : '添加文档'}
                         </Button>
                       </Dropdown>
                     </>
@@ -1991,7 +2162,7 @@ export default function KnowledgePage({
                 {/* Batch Selection Bar */}
                 {selectedDocIds.length > 0 && (
                   <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[#C5E6D8] bg-[#EEF7F3]/75 px-3.5 py-2 text-xs">
-                    <span className="font-medium text-[#0B7A56]">已勾选 {selectedDocIds.length} 篇文档</span>
+                    <span className="font-medium text-[#0B7A56]">{t('kb.selectedDocs', { count: selectedDocIds.length })}</span>
                     <Space size={6} wrap>
                       <Button
                         size="small"
@@ -2028,17 +2199,9 @@ export default function KnowledgePage({
                           >
                             移动/复制
                           </Button>
-                          <Popconfirm
-                            title={`确认批量删除已勾选的 ${selectedDocIds.length} 篇文档及其所有切片？此操作不可撤销。`}
-                            okText="删除"
-                            cancelText="取消"
-                            okButtonProps={{ danger: true }}
-                            onConfirm={batchDeleteSelectedDocs}
-                          >
-                            <Button size="small" danger disabled={batchBusy} icon={<Trash2 className="h-3 w-3" />}>
-                              批量删除
-                            </Button>
-                          </Popconfirm>
+                          <Button size="small" danger disabled={batchBusy} icon={<Trash2 className="h-3 w-3" />} onClick={batchDeleteSelectedDocs}>
+                            批量删除
+                          </Button>
                         </>
                       )}
                       <Button size="small" type="text" onClick={() => setSelectedDocIds([])}>
@@ -2055,21 +2218,21 @@ export default function KnowledgePage({
                     className="border-[#EAECEF] shadow-none"
                     title={
                       <span className="text-xs font-semibold text-[#1F2329]">
-                        批量上传队列 ({uploadQueue.filter((q) => q.status === 'done').length}/{uploadQueue.length})
+                        {t('kb.queueSummary', { done: receivedCount, total: uploadQueue.length })}
                       </span>
                     }
                     extra={
                       !uploadingFile ? (
                         <Button size="small" type="link" onClick={() => setUploadQueue([])}>
-                          收起记录
+                          {t('kb.clearQueue')}
                         </Button>
                       ) : null
                     }
                   >
-                    <div className="space-y-1.5 text-xs">
+                    <div className="max-h-56 space-y-1.5 overflow-y-auto text-xs">
                       {uploadQueue.map((item, i) => (
                         <div
-                          key={`${item.name}-${i}`}
+                          key={`${item.name}-${item.slot}`}
                           className={`rounded-md px-3 py-1.5 ${
                             item.fallback ? 'border border-amber-200 bg-amber-50/60' : 'bg-[#F8F9FB]'
                           }`}
@@ -2077,7 +2240,7 @@ export default function KnowledgePage({
                           <div className="flex items-center justify-between gap-2">
                             <span data-i18n-ignore="true" title={item.name} className="truncate font-medium text-[#1F2329]">{item.name}</span>
                             <Tag
-                              color={
+                              color={outcomes[i]?.tone ?? (
                                 item.status === 'done'
                                   ? item.fallback
                                     ? 'warning'
@@ -2087,14 +2250,14 @@ export default function KnowledgePage({
                                     : item.status === 'uploading'
                                       ? 'processing'
                                       : 'default'
-                              }
+                              )}
                               variant="filled"
-                              className="m-0 font-mono text-[11px]"
+                              className="m-0 max-w-[60%] whitespace-normal break-words text-[11px]"
                             >
-                              {item.status === 'pending' && '等待中'}
-                              {item.status === 'uploading' && (item.detail || '解析中...')}
-                              {item.status === 'done' && (item.detail || '完成')}
-                              {item.status === 'error' && (item.detail || '失败')}
+                              {outcomes[i] ? t(outcomes[i].key)
+                                : item.status === 'pending' ? t('kb.waitingToSend')
+                                : item.status === 'uploading' ? t('kb.sending')
+                                : item.detail || t(item.status === 'done' ? 'kb.complete' : 'kb.processingError')}
                             </Tag>
                           </div>
                           {item.fallback && item.fallbackReason && (
@@ -2109,40 +2272,37 @@ export default function KnowledgePage({
                 )}
 
                 {/* Failed Docs Recovery Banner (RAGFlow / WeKnora style one-click batch retry) */}
-                {isAdmin && docs.some((d) => d.status === 'error' || d.status === 'failed') && (
+                {isAdmin && retryableDocs.length > 0 && (
                   <Alert
                     type="warning"
                     showIcon
                     title={
                       <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
                         <span>
-                          当前知识库有{' '}
-                          <strong>{docs.filter((d) => d.status === 'error' || d.status === 'failed').length}</strong>{' '}
-                          篇文档解析失败，可一键重新解析恢复检索。
+                          {t('kb.failedCount', { count: retryableDocs.length })}
                         </span>
                         <Button
                           size="small"
                           type="primary"
                           loading={retryingFailedDocs}
+                          disabled={!!reparsingDocId}
                           onClick={retryAllFailedDocs}
                         >
-                          {retryingFailedDocs ? '正在重试...' : '一键重试失败文档'}
+                          {t('kb.retryAll')}
                         </Button>
                       </div>
                     }
                   />
                 )}
 
-                {/* Live Indexing Auto-Refresh Indicator */}
-                {docs.some((d) => d.status === 'indexing' || d.status === 'pending') && (
+                {filteredDocs.length > 0 && listError}
+                {docLoad !== 'error' && docs.some(isProcessing) && (
                   <Alert
                     type="info"
                     showIcon
                     title={
                       <span className="text-xs">
-                        正在排队或后台处理{' '}
-                        <strong>{docs.filter((d) => d.status === 'indexing' || d.status === 'pending').length}</strong>{' '}
-                        篇文档，列表将每 4 秒自动刷新。已上传的文件刷新后会继续处理。
+                        {t('kb.progress', { count: docs.filter(isProcessing).length })}
                       </span>
                     }
                   />
@@ -2153,14 +2313,7 @@ export default function KnowledgePage({
                   <div className="space-y-3">
                     {filteredDocs.length === 0 ? (
                       <div className="rounded-lg border border-dashed border-[#EAECEF] bg-white py-16">
-                        <Empty
-                          image={Empty.PRESENTED_IMAGE_SIMPLE}
-                          description={
-                            docs.length === 0
-                              ? '本知识库暂无文档，可直接将本地文件拖拽到此区域，或点击右上角「添加文档」。'
-                              : '没有符合当前筛选条件的文档。'
-                          }
-                        />
+                        {emptyDocs}
                       </div>
                     ) : (
                       <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 lg:grid-cols-3">
@@ -2176,11 +2329,13 @@ export default function KnowledgePage({
                                 <div className="flex items-start justify-between gap-2">
                                   <button
                                     type="button"
+                                    disabled={isProcessing(d)}
                                     onClick={() => {
                                       setPreviewHighlightQuery('')
                                       setPreviewDoc(d)
                                     }}
-                                    className="flex min-w-0 flex-1 items-center gap-2.5 text-left"
+                                    ref={focusedDoc?.id === d.id ? focusedButton : undefined}
+                                    className={`flex min-w-0 flex-1 items-center gap-2.5 text-left ${focusedDoc?.id === d.id ? 'rounded bg-emerald-50 ring-2 ring-emerald-500' : ''}`}
                                   >
                                     <ArtifactFileIcon filename={d.filename} className="h-9 w-9 shrink-0" />
                                     <div className="min-w-0">
@@ -2193,15 +2348,16 @@ export default function KnowledgePage({
                                         </div>
                                       )}
                                       <div className="mt-0.5 text-[11px] text-[#8F959E]">
-                                        {d.chunk_count} 切片 · {new Date(d.created_at).toLocaleDateString()}
+                                        {d.chunk_count === 1 ? t('kb.oneChunk') : t('kb.chunkCount', { count: d.chunk_count })} · {new Date(d.created_at).toLocaleDateString()}
                                       </div>
                                     </div>
                                   </button>
                                   <ActionMenu
-                                    ariaLabel={`更多操作 ${d.filename}`}
+                                    ariaLabel={t('kb.moreActions', { name: d.filename })}
                                     items={[
                                       {
                                         label: '在线阅读原文',
+                                        disabled: isProcessing(d),
                                         icon: <BookOpen className="h-3.5 w-3.5" />,
                                         onClick: () => {
                                           setPreviewHighlightQuery('')
@@ -2210,6 +2366,7 @@ export default function KnowledgePage({
                                       },
                                       {
                                         label: '查看文本切片',
+                                        disabled: isProcessing(d),
                                         icon: <Eye className="h-3.5 w-3.5" />,
                                         onClick: () => openChunkInspector(d),
                                       },
@@ -2230,13 +2387,14 @@ export default function KnowledgePage({
                                                   className={`h-3.5 w-3.5 ${isReparsing ? 'animate-spin' : ''}`}
                                                 />
                                               ),
-                                              disabled: isReparsing,
+                                              disabled: isReparsing || isProcessing(d),
                                               onClick: () => reparseDoc(d),
                                             },
                                           ]
                                         : []),
                                       {
                                         label: '自定义重切分',
+                                        disabled: isProcessing(d),
                                         icon: <Scissors className="h-3.5 w-3.5" />,
                                         onClick: () => {
                                           setRechunkDoc(d)
@@ -2269,7 +2427,7 @@ export default function KnowledgePage({
                                     variant="filled"
                                     className="m-0 max-w-[170px] truncate text-[10.5px]"
                                   >
-                                    {d.parser_used === 'background' ? '后台任务' : ch.label}
+                                    {d.parser_used === 'background' ? t('kb.worker') : ch.label === 'Simple 文本' ? t('kb.plainText') : ch.label}
                                   </Tag>
                                 </Tooltip>
                               </div>
@@ -2289,7 +2447,7 @@ export default function KnowledgePage({
                             setDocPageSize(sz)
                             setDocPage(1)
                           }}
-                          pageSizeOptions={[15, 30, 60]}
+                          pageSizeOptions={documentPageSizes}
                           compact
                           unit="篇文档"
                         />
@@ -2305,18 +2463,10 @@ export default function KnowledgePage({
                       pagination={false}
                       scroll={{ x: 760 }}
                       locale={{
-                        emptyText: (
-                          <Empty
-                            image={Empty.PRESENTED_IMAGE_SIMPLE}
-                            description={
-                              docs.length === 0
-                                ? '本知识库暂无文档，可直接将本地 PDF/Office/图片拖拽到此区域，或点击右上角「添加文档」。'
-                                : '没有符合当前筛选条件的文档，请清空关键词或标签筛选。'
-                            }
-                          />
-                        ),
+                        emptyText: emptyDocs,
                       }}
                       rowSelection={{
+                        preserveSelectedRowKeys: true,
                         selectedRowKeys: selectedDocIds,
                         onChange: (keys) => setSelectedDocIds(keys.map(String)),
                       }}
@@ -2328,11 +2478,13 @@ export default function KnowledgePage({
                           render: (_: any, d) => (
                             <button
                               type="button"
+                              disabled={isProcessing(d)}
                               onClick={() => {
                                 setPreviewHighlightQuery('')
                                 setPreviewDoc(d)
                               }}
-                              className="group flex max-w-md items-center gap-3 text-left"
+                              ref={focusedDoc?.id === d.id ? focusedButton : undefined}
+                              className={`group flex max-w-md items-center gap-3 text-left ${focusedDoc?.id === d.id ? 'rounded bg-emerald-50 ring-2 ring-emerald-500' : ''}`}
                               title="点击在线阅读全文与多模态归档图集"
                             >
                               <ArtifactFileIcon filename={d.filename} className="h-8 w-8 shrink-0" />
@@ -2358,7 +2510,7 @@ export default function KnowledgePage({
                                   <span>·</span>
                                   <span>{new Date(d.created_at).toLocaleString()}</span>
                                   <span>·</span>
-                                  <span>{d.chunk_count} 切片</span>
+                                  <span>{d.chunk_count === 1 ? t('kb.oneChunk') : t('kb.chunkCount', { count: d.chunk_count })}</span>
                                   {d.char_count > 0 && (
                                     <>
                                       <span>·</span>
@@ -2382,7 +2534,7 @@ export default function KnowledgePage({
                                   color="success"
                                   variant="filled"
                                   className="m-0 cursor-pointer text-[10.5px]"
-                                  onClick={() => setDocTagFilter(docTagFilter === tg ? '' : tg)}
+                                  onClick={() => { resetDocumentSelection(); setDocTagFilter(docTagFilter === tg ? '' : tg) }}
                                 >
                                   #{tg}
                                 </Tag>
@@ -2396,7 +2548,7 @@ export default function KnowledgePage({
                                   setTagInput((d.tags || []).join(', '))
                                 }}
                               >
-                                + 标签
+                                {t('kb.addTag')}
                               </Button>
                             </div>
                           ),
@@ -2407,12 +2559,12 @@ export default function KnowledgePage({
                           width: 210,
                           render: (_: any, d) => {
                             const ch = describeParserChannel(d.parser_used, d.parser_trace)
-                            const docSearchable = Math.max(0, d.chunk_count - (d.parent_chunk_count ?? 0))
+                            const coverage = vectorCoverage(d)
                             return (
                               <div>
                                 <div
                                   className="flex items-center gap-1.5 text-xs"
-                                  title={`向量覆盖 ${d.vector_count}/${docSearchable}${d.parent_chunk_count ? `（含 ${d.parent_chunk_count} 父段落容器）` : ''}\n${ch.tooltip}`}
+                                  title={`向量覆盖 ${coverage.embedded}/${coverage.eligible}${d.parent_chunk_count ? `（含 ${d.parent_chunk_count} 父段落容器）` : ''}\n${ch.tooltip}`}
                                 >
                                   {processingStatus(d, ch.isFallback)}
                                   <Tag
@@ -2420,13 +2572,13 @@ export default function KnowledgePage({
                                     variant="filled"
                                     className="m-0 text-[10px]"
                                   >
-                                    {d.parser_used === 'background' ? '后台任务' : ch.label}
+                                    {d.parser_used === 'background' ? t('kb.worker') : ch.label === 'Simple 文本' ? t('kb.plainText') : ch.label}
                                   </Tag>
                                 </div>
-                                <div className="mt-0.5 text-[10.5px] text-[#8F959E]">
-                                  {d.vector_count}/{docSearchable} 已向量化
+                                {coverage.eligible > 0 && <div className="mt-0.5 text-[10.5px] text-[#8F959E]">
+                                  {t('kb.coverage', { count: coverage.embedded, total: coverage.eligible })}
                                   {(d.parent_chunk_count ?? 0) > 0 ? ` · ${d.parent_chunk_count} 父块` : ''}
-                                </div>
+                                </div>}
                                 {ch.isFallback && ch.fallbackReason && (
                                   <div
                                     className="mt-0.5 max-w-[200px] truncate text-[10px] text-amber-700"
@@ -2450,6 +2602,7 @@ export default function KnowledgePage({
                               <Space size={4}>
                                 <Button
                                   size="small"
+                                  disabled={isProcessing(d)}
                                   onClick={() => {
                                     setPreviewHighlightQuery('')
                                     setPreviewDoc(d)
@@ -2458,10 +2611,11 @@ export default function KnowledgePage({
                                   阅读
                                 </Button>
                                 <ActionMenu
-                                  ariaLabel={`更多操作 ${d.filename}`}
+                                  ariaLabel={t('kb.moreActions', { name: d.filename })}
                                   items={[
                                     {
                                       label: '查看文本切片',
+                                      disabled: isProcessing(d),
                                       icon: <Eye className="h-3.5 w-3.5" />,
                                       onClick: () => openChunkInspector(d),
                                     },
@@ -2482,13 +2636,14 @@ export default function KnowledgePage({
                                                 className={`h-3.5 w-3.5 ${isReparsing ? 'animate-spin' : ''}`}
                                               />
                                             ),
-                                            disabled: isReparsing,
+                                            disabled: isReparsing || isProcessing(d),
                                             onClick: () => reparseDoc(d),
                                           },
                                         ]
                                       : []),
                                     {
                                       label: '自定义重切分',
+                                      disabled: isProcessing(d),
                                       icon: <Scissors className="h-3.5 w-3.5" />,
                                       onClick: () => {
                                         setRechunkDoc(d)
@@ -2521,7 +2676,7 @@ export default function KnowledgePage({
                         setDocPageSize(sz)
                         setDocPage(1)
                       }}
-                      pageSizeOptions={[15, 30, 60]}
+                      pageSizeOptions={documentPageSizes}
                       unit="篇文档"
                     />
                   </div>
@@ -2547,7 +2702,7 @@ export default function KnowledgePage({
         {/* TAB: KNOWLEDGE GRAPH */}
         {detailTab === 'graph' && (
           <Suspense fallback={<KBPanelLoader />}>
-            <KBGraphPanel kbId={selectedKB.id} onNotify={notify} />
+            <KBGraphPanel key={selectedKB.id} canManage={isAdmin} kbId={selectedKB.id} onNotify={notify} />
           </Suspense>
         )}
 
@@ -3034,7 +3189,7 @@ export default function KnowledgePage({
                                     )
                                     notify('已屏蔽该干扰切片，后续检索将自动跳过')
                                   } catch (e: any) {
-                                    notify(e?.message || '屏蔽切片失败')
+                                    notifyFailure(e?.message || '屏蔽切片失败')
                                   } finally {
                                     setDisablingHitId('')
                                   }
@@ -3739,7 +3894,7 @@ export default function KnowledgePage({
               loadDocs(selectedKB.id)
               refreshKBs()
             } catch (e: any) {
-              notify(`抓取失败或被安全拦截：${e.message}`)
+              notifyFailure(`抓取失败或被安全拦截：${e.message}`)
             } finally {
               setImportingURL(false)
             }
@@ -4103,7 +4258,7 @@ export default function KnowledgePage({
               currentUserRole={currentUserRole}
               onClose={() => setWizardOpen(false)}
               onSaved={() => {
-                notify(wizardMode === 'create' ? '知识库创建成功' : '知识库 10 项全量配置已更新')
+                notify(t(wizardMode === 'create' ? 'kb.libraryCreated' : 'kb.librarySaved'))
                 refreshKBs()
                 onReloadGlobal?.()
               }}
@@ -4153,12 +4308,7 @@ export default function KnowledgePage({
         subtitle="上传并管理公司文档、制度与常见问题，按部门权限自动隔离。"
         extra={
           <>
-            {toast && (
-              <Tag color="success" variant="filled" className="m-0 inline-flex items-center gap-1 text-xs">
-                <CheckCircle2 className="h-3.5 w-3.5" />
-                {toast}
-              </Tag>
-            )}
+            {feedback()}
             {isAdmin && (
               <Badge count={gapCount} size="small" offset={[-4, 2]}>
                 <Button icon={<AlertTriangle className="h-3.5 w-3.5 text-amber-500" />} onClick={() => setGapDrawerOpen(true)}>
@@ -4348,7 +4498,7 @@ export default function KnowledgePage({
                             {isFAQ ? <HelpCircle className="h-4 w-4" /> : <Database className="h-4 w-4" />}
                           </div>
                           <div className="min-w-0">
-                            <div className="truncate text-sm font-semibold text-[#1F2329] group-hover:text-[#0D9468]">
+                            <div data-i18n-ignore="true" className="truncate text-sm font-semibold text-[#1F2329] group-hover:text-[#0D9468]">
                               {kb.name}
                             </div>
                             <div className="mt-0.5 truncate text-[11.5px] text-[#8F959E]">
@@ -4510,7 +4660,7 @@ export default function KnowledgePage({
                 downloadWithAuth(
                   '/api/v1/knowledge-bases/permission-matrix?format=csv',
                   `corpdock-kb-permissions-${new Date().toISOString().slice(0, 10)}.csv`,
-                ).catch((e) => notify('导出失败：' + (e?.message || '')))
+                ).catch((e) => notifyFailure('导出失败：' + (e?.message || '')))
               }
             >
               导出权限矩阵 CSV
@@ -4603,7 +4753,7 @@ export default function KnowledgePage({
             currentUserRole={currentUserRole}
             onClose={() => setWizardOpen(false)}
             onSaved={(createdId) => {
-              notify(wizardMode === 'create' ? '知识库创建成功' : '知识库 10 项全量配置已更新')
+              notify(t(wizardMode === 'create' ? 'kb.libraryCreated' : 'kb.librarySaved'))
               refreshKBs()
               onReloadGlobal?.()
               if (wizardMode === 'create' && createdId) {

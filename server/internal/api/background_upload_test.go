@@ -62,7 +62,9 @@ func TestBackgroundUploadRetry(t *testing.T) {
 	if url == "" {
 		t.Skip("requires disposable upload test database")
 	}
-	ctx := t.Context()
+	ctx := context.WithValue(t.Context(), principalCtxKey{}, RequestPrincipal{
+		UserID: "fixture-admin", Role: "dept_admin", DepartmentID: "dept-upload-test", DeptChain: []string{"dept-upload-test"},
+	})
 	store, err := db.Connect(ctx, url)
 	if err != nil {
 		t.Fatal(err)
@@ -72,7 +74,7 @@ func TestBackgroundUploadRetry(t *testing.T) {
 		t.Fatal(err)
 	}
 	kb := uuid.NewString()
-	if _, err = store.Pool.Exec(ctx, "INSERT INTO knowledge_bases(id,name) VALUES($1,'fixture')", kb); err != nil {
+	if _, err = store.Pool.Exec(ctx, "INSERT INTO knowledge_bases(id,name,allowed_dept_ids) VALUES($1,'fixture',ARRAY['dept-upload-test'])", kb); err != nil {
 		t.Fatal(err)
 	}
 	defer store.Pool.Exec(ctx, "DELETE FROM knowledge_bases WHERE id=$1", kb)
@@ -84,7 +86,7 @@ func TestBackgroundUploadRetry(t *testing.T) {
 	part, _ := m.CreateFormFile("file", "manual.txt")
 	io.WriteString(part, "A simple manual with enough content for indexing and retrieval. This is test data.")
 	m.Close()
-	req := httptest.NewRequest("POST", "/upload?background=1", &body)
+	req := httptest.NewRequestWithContext(ctx, "POST", "/upload?background=1", &body)
 	req.Header.Set("Content-Type", m.FormDataContentType())
 	req.SetPathValue("id", kb)
 	client, disconnect := context.WithCancel(req.Context())
@@ -118,8 +120,12 @@ func TestBackgroundUploadRetry(t *testing.T) {
 	defer stop()
 	StartUploadWorkers(worker, store, reg)
 	wait("failed")
+	var problem string
+	if err := store.Pool.QueryRow(ctx, "SELECT parser_trace->>'processing_error' FROM kb_documents WHERE id=$1", res.ID).Scan(&problem); err != nil || problem != "parse" {
+		t.Fatalf("unexpected failure code %q: %v", problem, err)
+	}
 	for _, code := range []int{202, 409} {
-		r := httptest.NewRequest("POST", "/reparse?retry=1", nil)
+		r := httptest.NewRequestWithContext(ctx, "POST", "/reparse?retry=1", nil)
 		r.SetPathValue("id", kb)
 		r.SetPathValue("docId", res.ID)
 		out := httptest.NewRecorder()

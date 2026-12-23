@@ -1,5 +1,6 @@
+import type { WikiLocation } from '../lib/workspacePage'
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { confirmAction } from '../lib/confirmDialog'
+import { useConfirmAction } from '../lib/confirmDialog'
 import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import {
@@ -71,6 +72,8 @@ import { ActionMenu, SearchableSelect } from './ui'
 
 interface Props {
   kbs: KBItem[]
+  onLocationChange?: (location?: WikiLocation) => void
+  initialSpaceId?: string
   initialPageId?: string
   embeddedKbId?: string
   embeddedKbName?: string
@@ -92,6 +95,8 @@ const PAGE_TYPE_BADGE: Record<string, { label: string; tagColor: string }> = {
 
 export default function WikiPage({
   kbs,
+  onLocationChange,
+  initialSpaceId,
   initialPageId,
   embeddedKbId,
   embeddedKbName,
@@ -99,8 +104,14 @@ export default function WikiPage({
   onAskAboutPage,
   onReloadGlobal,
 }: Props) {
+  const confirmAction = useConfirmAction()
   const [spaces, setSpaces] = useState<WikiSpaceItem[]>([])
   const [activeSpaceId, setActiveSpaceId] = useState('')
+  const [loadedPageSpace, setLoadedPageSpace] = useState('')
+  const [spacesLoaded, setSpacesLoaded] = useState(false)
+  const currentSpace = useRef(activeSpaceId)
+  currentSpace.current = activeSpaceId
+  const pageRequest = useRef(0)
   const [pages, setPages] = useState<WikiPageItem[]>([])
   const [activePageId, setActivePageId] = useState('')
   const [revisions, setRevisions] = useState<WikiRevisionItem[]>([])
@@ -180,6 +191,7 @@ export default function WikiPage({
     const res = await apiJSON<{ items: WikiSpaceItem[] }>('/api/v1/wikis')
     const list = res.items || []
     setSpaces(list)
+    setSpacesLoaded(true)
     if (embeddedKbId) {
       const bound = list.find((s) => s.kb_id === embeddedKbId)
       if (preferId && list.some((s) => s.id === preferId)) {
@@ -202,8 +214,11 @@ export default function WikiPage({
 
   async function loadPages(spaceId: string, preferPageId?: string) {
     if (!spaceId) return
+    const request = ++pageRequest.current
     const res = await apiJSON<{ items: WikiPageItem[] }>(`/api/v1/wikis/${spaceId}/pages`)
     const list = res.items || []
+    if (request !== pageRequest.current || currentSpace.current !== spaceId) return
+    setLoadedPageSpace(spaceId)
     setPages(list)
     if (preferPageId && list.some((p) => p.id === preferPageId)) {
       setActivePageId(preferPageId)
@@ -232,7 +247,7 @@ export default function WikiPage({
   }
 
   useEffect(() => {
-    loadSpaces().catch(() => {})
+    loadSpaces(initialSpaceId).catch(() => {})
   }, [embeddedKbId])
 
   const [genJob, setGenJob] = useState<{
@@ -306,11 +321,23 @@ export default function WikiPage({
   }, [activeSpaceId])
 
   useEffect(() => {
-    if (initialPageId && pages.some((p) => p.id === initialPageId)) {
-      setActivePageId(initialPageId)
-      onConsumedInitial?.()
+    if ((!initialPageId && !initialSpaceId) || !spacesLoaded) return
+    if (initialSpaceId && initialSpaceId !== activeSpaceId) {
+      if (spaces.some(space => space.id === initialSpaceId)) setActiveSpaceId(initialSpaceId)
+      else onConsumedInitial?.()
+      return
     }
-  }, [initialPageId, pages])
+    if (initialPageId && activeSpaceId) {
+      if (activeSpaceId !== loadedPageSpace) return
+      if (pages.some(page => page.id === initialPageId)) setActivePageId(initialPageId)
+    }
+    onConsumedInitial?.()
+  }, [initialPageId, initialSpaceId, pages, spaces, spacesLoaded, activeSpaceId, loadedPageSpace])
+
+  useEffect(() => {
+    if (initialSpaceId || initialPageId || !spacesLoaded || (activeSpaceId && activeSpaceId !== loadedPageSpace)) return
+    onLocationChange?.(activeSpaceId ? { spaceId: activeSpaceId, pageId: activePageId || undefined } : undefined)
+  }, [activeSpaceId, activePageId, loadedPageSpace, initialPageId, initialSpaceId, spacesLoaded, onLocationChange])
 
   useEffect(() => {
     if (activeSpaceId && activePageId) {

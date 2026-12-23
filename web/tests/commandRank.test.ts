@@ -32,3 +32,10 @@ test('rankCommandItems preserves original order when query is blank', () => {
   const res = rankCommandItems(items, '   ')
   assert.deepEqual(res.map((x) => x.id), ['1', '2'])
 })
+
+test('localized command labels match while original search terms still work', () => {
+  const item = { id: 'nav-auto', label: 'Automations', hint: 'Schedules', group: 'Actions', aliases: '定时任务 调度' }
+  assert.equal(scoreCommandMatch(item, 'automations'), 100)
+  assert.ok(scoreCommandMatch(item, '定时任务') > 0)
+  assert.ok(scoreCommandMatch(item, '调度 schedules') > 0)
+})

@@ -3,6 +3,7 @@ export interface RankableCommandItem {
   group: string
   label: string
   hint: string
+  aliases?: string
 }
 
 /**
@@ -14,6 +15,7 @@ export function scoreCommandMatch(item: RankableCommandItem, query: string): num
   if (!kw) return 1
   const label = (item.label || '').toLowerCase()
   const hint = (item.hint || '').toLowerCase()
+  const aliases = (item.aliases || '').toLowerCase()
   const group = (item.group || '').toLowerCase()
 
   if (label === kw) return 100
@@ -23,13 +25,14 @@ export function scoreCommandMatch(item: RankableCommandItem, query: string): num
   // Multi-token AND match across label + hint + group (e.g. "品牌 定制", "沙箱 清理")
   const tokens = kw.split(/\s+/).filter(Boolean)
   if (tokens.length > 1) {
-    const haystack = `${label} ${hint} ${group}`
+    const haystack = `${label} ${hint} ${group} ${aliases}`
     if (tokens.every((t) => haystack.includes(t))) {
       return 60
     }
     return 0
   }
 
+  if (aliases.includes(kw)) return 50
   if (hint.includes(kw)) return 45
   if (group.includes(kw)) return 30
   return 0

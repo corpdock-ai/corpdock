@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { confirmAction } from '../lib/confirmDialog'
+import { useConfirmAction } from '../lib/confirmDialog'
 import {
   Alert,
   Badge,
@@ -86,6 +86,7 @@ const AUTH_LABELS: Record<string, string> = {
 }
 
 export default function ConnectorsPage({ departments, currentUserRole, onReloadGlobal }: Props) {
+  const confirmAction = useConfirmAction()
   const isAdminRole = !currentUserRole || currentUserRole === 'super_admin' || currentUserRole === 'dept_admin'
   const [tab, setTab] = useState<ConnTab>('list')
   const [connectors, setConnectors] = useState<ConnectorItem[]>([])

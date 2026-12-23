@@ -79,3 +79,7 @@ test('normalizeLocale maps language variants cleanly', () => {
   assert.equal(normalizeLocale('zh-CN'), 'zh-CN')
   assert.equal(normalizeLocale(''), 'zh-CN')
 })
+
+test('notifications display filenames with replacement characters literally', () => {
+  assert.equal(formatCoreMessage('en', 'notice.done', { count: 2, file: '$&-$$.txt' }), '$&-$$.txt added. Chunks: 2.')
+})

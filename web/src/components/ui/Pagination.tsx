@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Pagination as AntPagination } from 'antd'
+import { useI18n } from '../../i18n/I18nProvider'
 import { paginateItems } from '../../lib/pagination'
 
 export function usePagination<T>(items: T[], defaultPageSize = 10) {
@@ -47,6 +48,7 @@ export default function Pagination({
   unit = '条',
   className = '',
 }: PaginationProps) {
+  const { t, tx } = useI18n()
   const minPageSize = pageSizeOptions.length > 0 ? Math.min(pageSize, ...pageSizeOptions) : pageSize
   if (total === 0 || (page <= 1 && total <= minPageSize)) return null
 
@@ -63,9 +65,9 @@ export default function Pagination({
         total={total}
         showSizeChanger={Boolean(onPageSizeChange && total > Math.min(...pageSizeOptions))}
         pageSizeOptions={pageSizeOptions.map(String)}
-        showTotal={(t, range) => (
+        showTotal={(count, range) => (
           <span className="text-xs text-[#646A73] tabular-nums">
-            第 {range[0]}-{range[1]} {unit} / 共 {t} {unit}
+            {t('pagination.showing', { start: range[0], end: range[1], total: count, unit: tx(unit) })}
           </span>
         )}
         onChange={(nextPage, nextSize) => {

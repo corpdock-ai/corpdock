@@ -77,6 +77,7 @@ export interface RightPathToolSpec {
 }
 
 export interface KBParserTrace {
+  processing_error?: string
   requested_engine?: string
   actual_engine?: string
   fallback?: boolean
@@ -623,6 +624,8 @@ export interface KBItem {
   doc_count: number
   chunk_count?: number
   vector_count?: number
+  vector_eligible_count?: number
+  missing_vector_count?: number
   parent_chunk_count?: number
   entity_count?: number
 }
@@ -648,6 +651,8 @@ export interface KBDocItem {
   parser_used: string
   parser_trace?: KBParserTrace
   chunk_count: number
+  vector_eligible_count?: number
+  missing_vector_count?: number
   vector_count: number
   parent_chunk_count?: number
   char_count: number

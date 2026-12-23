@@ -264,6 +264,13 @@ func (s *Server) handleDeleteKB(w http.ResponseWriter, r *http.Request) {
 
 // ==================== 2. DOCUMENTS & CHUNKS MANAGEMENT ====================
 
+const vectorStatsSQL = `SELECT COUNT(*) AS chunks,
+    COUNT(*) FILTER (WHERE c.embedding IS NOT NULL) AS vectors,
+    COUNT(*) FILTER (WHERE c.chunk_type='parent') AS parents,
+    COUNT(*) FILTER (WHERE ` + drivers.VectorEligibleSQL + `) AS eligible,
+    COUNT(*) FILTER (WHERE c.embedding IS NULL AND ` + drivers.VectorEligibleSQL + `) AS missing
+    FROM kb_chunks c WHERE `
+
 func (s *Server) handleListKBDocs(w http.ResponseWriter, r *http.Request) {
 	kbID := r.PathValue("id")
 	if !s.canAccessKB(r.Context(), kbID) {
@@ -273,15 +280,14 @@ func (s *Server) handleListKBDocs(w http.ResponseWriter, r *http.Request) {
 	rows, err := s.store.Pool.Query(r.Context(), `
 		SELECT d.id, d.kb_id, d.filename, COALESCE(d.doc_type,'document'), d.parser_used,
 		       COALESCE(d.parser_trace,'{}'::jsonb),
-		       (SELECT COUNT(*) FROM kb_chunks c WHERE c.doc_id = d.id) AS chunk_cnt,
-		       (SELECT COUNT(*) FROM kb_chunks c WHERE c.doc_id = d.id AND c.embedding IS NOT NULL) AS vec_cnt,
-		       (SELECT COUNT(*) FROM kb_chunks c WHERE c.doc_id = d.id AND COALESCE(c.chunk_type,'text') = 'parent') AS parent_cnt,
-		       COALESCE(d.char_count, length(d.raw_markdown)), COALESCE(d.summary,''), COALESCE(d.headings,'[]'::jsonb),
+		       stats.chunks, stats.vectors, stats.parents, stats.eligible, stats.missing,
+       COALESCE(d.char_count, length(d.raw_markdown)), COALESCE(d.summary,''), COALESCE(d.headings,'[]'::jsonb),
 		       COALESCE(d.tags,'{}'), COALESCE(d.source_url,''), d.source_path, COALESCE(d.custom_separator,''),
 		       COALESCE(d.object_key,''), COALESCE(d.object_size,0), COALESCE(d.storage_provider,''),
 		       COALESCE(d.owner_name,''), d.review_due_at, d.last_reviewed_at,
 		       d.status, d.created_at
 		FROM kb_documents d
+		CROSS JOIN LATERAL (`+vectorStatsSQL+`c.doc_id=d.id AND c.kb_id=d.kb_id) AS stats
 		WHERE d.kb_id=$1
 		ORDER BY d.created_at DESC
 	`, kbID)
@@ -294,16 +300,16 @@ func (s *Server) handleListKBDocs(w http.ResponseWriter, r *http.Request) {
 	items := make([]map[string]any, 0)
 	for rows.Next() {
 		var id, kID, fn, dt, parser, sum, srcURL, sourcePath, customSep, objKey, objProv, ownerName, st string
-		var cCnt, vCnt, pCnt, chars int
+		var cCnt, vCnt, pCnt, eligible, missing, chars int
 		var objSize int64
 		var traceRaw, hRaw json.RawMessage
 		var tags []string
 		var reviewDue, lastRev *time.Time
 		var ts time.Time
-		if rows.Scan(&id, &kID, &fn, &dt, &parser, &traceRaw, &cCnt, &vCnt, &pCnt, &chars, &sum, &hRaw, &tags, &srcURL, &sourcePath, &customSep, &objKey, &objSize, &objProv, &ownerName, &reviewDue, &lastRev, &st, &ts) == nil {
+		if rows.Scan(&id, &kID, &fn, &dt, &parser, &traceRaw, &cCnt, &vCnt, &pCnt, &eligible, &missing, &chars, &sum, &hRaw, &tags, &srcURL, &sourcePath, &customSep, &objKey, &objSize, &objProv, &ownerName, &reviewDue, &lastRev, &st, &ts) == nil {
 			item := map[string]any{
 				"id": id, "kb_id": kID, "filename": fn, "doc_type": dt, "parser_used": parser, "parser_trace": traceRaw,
-				"chunk_count": cCnt, "vector_count": vCnt, "parent_chunk_count": pCnt, "char_count": chars,
+				"chunk_count": cCnt, "vector_count": vCnt, "parent_chunk_count": pCnt, "vector_eligible_count": eligible, "missing_vector_count": missing, "char_count": chars,
 				"summary": sum, "headings": hRaw, "tags": nonNilSlice(tags),
 				"source_url": srcURL, "source_path": sourcePath, "custom_separator": customSep,
 				"object_key": objKey, "object_size": objSize, "storage_provider": objProv,

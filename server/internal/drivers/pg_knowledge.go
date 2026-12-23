@@ -346,69 +346,6 @@ func (p *PGKnowledgeEngine) UpdateChunkContent(ctx context.Context, chunkID, con
 	return err
 }
 
-// ReindexKB computes real 1024d pgvector embeddings for all chunks in a KB (or all KBs if kbID == "").
-func (p *PGKnowledgeEngine) ReindexKB(ctx context.Context, kbID string) (int, error) {
-	var emb core.EmbeddingProvider
-	if kbID != "" {
-		kbCfg := p.LoadKBConfig(ctx, kbID)
-		emb = p.resolveEmbeddingForKB(ctx, kbCfg)
-	} else {
-		emb = p.resolveEmbedding(ctx)
-	}
-	if emb == nil {
-		return 0, fmt.Errorf("未配置可用的 Embedding API Key")
-	}
-	q := `SELECT id, content FROM kb_chunks WHERE enabled=TRUE AND COALESCE(chunk_type,'text') <> 'parent' AND NOT (COALESCE(chunk_type,'text')='image' AND content LIKE '%开启视觉 VLM 模型后可自动解析%')`
-	var args []any
-	if kbID != "" {
-		q += ` AND kb_id=$1`
-		args = append(args, kbID)
-	}
-	rows, err := p.store.Pool.Query(ctx, q, args...)
-	if err != nil {
-		return 0, err
-	}
-	defer rows.Close()
-
-	var ids, texts []string
-	for rows.Next() {
-		var id, content string
-		if rows.Scan(&id, &content) == nil {
-			ids = append(ids, id)
-			texts = append(texts, content)
-		}
-	}
-	if len(ids) == 0 {
-		return 0, nil
-	}
-	vecMap, embedErr := embedBatchedSafe(ctx, emb, texts, 24)
-	updated := 0
-	for i, id := range ids {
-		if vec, ok := vecMap[i]; ok && len(vec) == 1024 {
-			if tag, err := p.store.Pool.Exec(ctx, `UPDATE kb_chunks SET embedding=$2::vector WHERE id=$1 AND content=$3`, id, formatVector(vec), texts[i]); err == nil && tag.RowsAffected() == 1 {
-				updated++
-			}
-		}
-	}
-	if updated > 0 {
-		modelName := ""
-		if oe, ok := emb.(*OpenAICompatEmbedding); ok && oe != nil && oe.Model != "" {
-			modelName = oe.Model
-		}
-		if modelName != "" {
-			if kbID != "" {
-				_, _ = p.store.Pool.Exec(ctx, `UPDATE knowledge_bases SET embedding_model=$2, embedding_dimensions=1024, updated_at=NOW() WHERE id=$1`, kbID, modelName)
-			} else {
-				_, _ = p.store.Pool.Exec(ctx, `UPDATE knowledge_bases SET embedding_model=$1, embedding_dimensions=1024, updated_at=NOW() WHERE COALESCE(embedding_model_id,'')=''`, modelName)
-			}
-		}
-	}
-	if updated == 0 && embedErr != nil {
-		return 0, embedErr
-	}
-	return updated, nil
-}
-
 // ListDocumentsScoped returns authorized documents (department RBAC ∩ Agent kb_ids) for kb_list_docs & UI.
 func (p *PGKnowledgeEngine) ListDocumentsScoped(ctx context.Context, userDeptIDs, allowedKBIDs []string) ([]DocSummaryItem, error) {
 	if len(userDeptIDs) == 0 {

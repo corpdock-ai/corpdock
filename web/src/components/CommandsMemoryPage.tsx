@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { copyTextReliable } from '../lib/clipboard'
-import { confirmAction } from '../lib/confirmDialog'
+import { useConfirmAction } from '../lib/confirmDialog'
 import {
   Alert,
   Button,
@@ -99,6 +99,7 @@ const IMPORT_PROMPT_TEMPLATE = `请把你目前对我（岗位、常用工作流
 ]`
 
 export default function CommandsMemoryPage({ kbs, initialTab = 'commands', hideTabs = false, currentUserRole }: Props) {
+  const confirmAction = useConfirmAction()
   const canManageCommands = !currentUserRole || currentUserRole === 'super_admin' || currentUserRole === 'dept_admin'
   const [tab, setTab] = useState<'commands' | 'memories'>(initialTab)
   const [commands, setCommands] = useState<CustomCommandItem[]>([])

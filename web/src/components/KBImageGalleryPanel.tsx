@@ -1,3 +1,4 @@
+import { useI18n } from '../i18n/I18nProvider'
 import { useEffect, useMemo, useState } from 'react'
 import { copyTextReliable } from '../lib/clipboard'
 import { App as AntdApp, Button, Empty, Input, Modal, Select, Space, Spin, Tag, Tooltip } from 'antd'
@@ -48,6 +49,7 @@ function cleanGalleryCaption(raw?: string): string {
 }
 
 export default function KBImageGalleryPanel({ kbId, onOpenDocument }: Props) {
+  const { t } = useI18n()
   const { message } = AntdApp.useApp()
   const [items, setItems] = useState<GalleryItem[]>([])
   const [loading, setLoading] = useState(false)
@@ -174,7 +176,7 @@ export default function KBImageGalleryPanel({ kbId, onOpenDocument }: Props) {
           <Space size={8}>
             <span className="text-xs font-semibold text-[#1F2329]">图片画廊</span>
             <Tag variant="filled" className="m-0 text-[11px]">
-              {items.length} 张图表与插图
+              {t('gallery.count', { count: items.length })}
             </Tag>
           </Space>
         }
@@ -233,7 +235,7 @@ export default function KBImageGalleryPanel({ kbId, onOpenDocument }: Props) {
                   {items.length === 0 ? '暂无提取的图片与图表' : '没有匹配的图片'}
                 </div>
                 <div className="text-[11px] text-[#8F959E]">
-                  上传带图表的 PDF、Word 或图片文件后，图片会自动归档于此并支持图文溯源。
+                  {t('gallery.help')}
                 </div>
               </div>
             }
