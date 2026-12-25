@@ -121,3 +121,15 @@ export function findBestHighlightBlockIndex(blockTexts: string[], queryRaw: stri
   }
   return bestIdx
 }
+
+// Use the displayed passage, not a shared heading, when opening an answer citation.
+export function citationHighlight(content = '', heading = ''): string {
+  const parts = content.trim().replace(/^…|…$/g, '').split(/\r?\n/)
+  const divider = parts.findIndex(line => /^\s*\|(?:\s*:?-{3,}:?\s*\|)+/.test(line))
+  if (divider >= 0) {
+    const row = parts.slice(divider + 1).find(line => line.trim().startsWith('|'))
+    if (row) return stripMarkdownForHighlight(row.replace(/\|/g, ' ')).replace(/\s+/g, ' ').slice(0, 120)
+  }
+  const body = parts.find(line => line.trim() && !/^\s*#{1,6}\s/.test(line) && line.trim() !== heading.trim())
+  return Array.from((body || heading || content).trim()).slice(0, 160).join('')
+}

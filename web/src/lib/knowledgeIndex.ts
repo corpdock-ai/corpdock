@@ -63,3 +63,40 @@ export function uploadOutcome(doc?: UploadDocument) {
     default: return { tone: 'default', key: 'kb.uploadReceived' } as const
   }
 }
+
+export type DocumentStatusFilter = 'all' | 'processing' | 'failed'
+
+interface LibraryDocument {
+  filename: string
+  status: string
+  source_path?: string
+  summary?: string
+  parser_used?: string
+  doc_type?: string
+  tags?: string[]
+  object_key?: string
+}
+
+export function isProcessing(doc: Pick<LibraryDocument, 'status'>) {
+  return doc.status === 'pending' || doc.status === 'indexing'
+}
+
+// Counts share the text, type and tag filters. Retry spans matching pages only.
+export function documentScope<T extends LibraryDocument>(docs: T[], filters: {
+  search: string; tag: string; type: 'all' | 'document' | 'faq'; status: DocumentStatusFilter
+}) {
+  const query = filters.search.trim().toLowerCase()
+  const matching = docs.filter(doc => {
+    if (filters.type !== 'all' && (doc.doc_type === 'faq' ? 'faq' : 'document') !== filters.type) return false
+    if (filters.tag && !doc.tags?.includes(filters.tag)) return false
+    return !query || [doc.filename, doc.source_path, doc.summary, doc.parser_used, ...(doc.tags || [])]
+      .join(' ').toLowerCase().includes(query)
+  })
+  const failed = matching.filter(doc => doc.status === 'error' || doc.status === 'failed')
+  const processing = matching.filter(isProcessing)
+  return {
+    counts: { all: matching.length, failed: failed.length, processing: processing.length },
+    visible: { all: matching, failed, processing }[filters.status],
+    retryable: filters.status === 'processing' ? [] : failed.filter(doc => doc.object_key?.trim()),
+  }
+}

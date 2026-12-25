@@ -39,3 +39,14 @@ export async function droppedKnowledgeFiles(transfer: DataTransfer): Promise<Kno
   }
   return files
 }
+
+// A gateway error alone cannot tell us whether a document was already queued.
+export function uploadReceipt(status: number, body: { id?: unknown; upload_retryable?: unknown; chunk_count?: unknown; chunks?: unknown } | null) {
+  const hasId = typeof body?.id === 'string' && !!body.id.trim()
+  if (status === 202) return hasId ? 'accepted' : 'verify'
+  if (status >= 200 && status < 300) {
+    return hasId || typeof body?.chunk_count === 'number' || typeof body?.chunks === 'number' ? 'accepted' : 'verify'
+  }
+  if ((status === 502 || status === 503) && body?.upload_retryable === true && body.id == null) return 'retry'
+  return status >= 400 && status < 500 && status !== 408 ? 'rejected' : 'verify'
+}

@@ -1,10 +1,11 @@
-import { documentProblemKey, uploadOutcome, indexJobState, vectorCoverage, type IndexJob } from '../lib/knowledgeIndex'
+import { diagnosticScore, displayScore } from '../lib/retrievalScores'
+import { documentScope, isProcessing, type DocumentStatusFilter, documentProblemKey, uploadOutcome, indexJobState, vectorCoverage, type IndexJob } from '../lib/knowledgeIndex'
 import { documentPageSizes, type KnowledgeLocation, type KnowledgeTab } from '../lib/workspacePage'
 import { useKnowledgeUploadQueue } from '../lib/useKnowledgeUploadQueue'
 import { useConfirmAction } from '../lib/confirmDialog'
-import { Suspense, lazy, useEffect, useRef, useState } from 'react'
+import { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react'
 import { copyTextReliable } from '../lib/clipboard'
-import { droppedKnowledgeFiles, selectedKnowledgeFiles, type KnowledgeUploadFile } from '../lib/knowledgeUpload'
+import { uploadReceipt, droppedKnowledgeFiles, selectedKnowledgeFiles, type KnowledgeUploadFile } from '../lib/knowledgeUpload'
 import { useI18n } from '../i18n/I18nProvider'
 import KBChunkHistoryModal from './KBChunkHistoryModal'
 import {
@@ -297,7 +298,9 @@ export default function KnowledgePage({
   const [docTypeFilter, setDocTypeFilter] = useState<'all' | 'document' | 'faq'>('all')
   const [docTagFilter, setDocTagFilter] = useState('')
 
-  const savedDocPage = docSearch || docTagFilter || docTypeFilter !== 'all' ? 1 : docPage
+  const [docStatus, setDocStatus] = useState<DocumentStatusFilter>('all')
+  const hasDocFilters = Boolean(docSearch.trim() || docTagFilter || docTypeFilter !== 'all' || docStatus !== 'all')
+  const savedDocPage = hasDocFilters ? 1 : docPage
   useEffect(() => {
     if (!initialKbId) onLocationChange?.(selectedKbId
       ? { id: selectedKbId, tab: detailTab, pagination: { page: savedDocPage, pageSize: docPageSize } }
@@ -393,7 +396,16 @@ export default function KnowledgePage({
   const { uploadQueue, setUploadQueue, uploadingFile, beginUpload, endUpload } = useKnowledgeUploadQueue(selectedKbId)
   const documentsById = new Map(docs.map(d => [d.id, d]))
   const outcomes = uploadQueue.map(item => item.documentId ? uploadOutcome(documentsById.get(item.documentId)) : undefined)
-  const retryableDocs = docs.filter(d => (d.status === 'error' || d.status === 'failed') && d.object_key)
+  const { visible: filteredDocs, retryable: retryableDocs, counts: docCounts } = useMemo(
+    () => documentScope(docs, { search: docSearch, tag: docTagFilter, type: docTypeFilter, status: docStatus }),
+    [docs, docSearch, docTagFilter, docTypeFilter, docStatus],
+  )
+  // A poll can move selected documents out of the active status filter.
+  useEffect(() => {
+    if (docStatus === 'all') return
+    const visibleIds = new Set(filteredDocs.map(d => d.id))
+    setSelectedDocIds(ids => ids.every(id => visibleIds.has(id)) ? ids : ids.filter(id => visibleIds.has(id)))
+  }, [filteredDocs, docStatus])
   const fileInputRef = useRef<HTMLInputElement>(null)
   const folderInputRef = useRef<HTMLInputElement>(null)
   const zipImportInputRef = useRef<HTMLInputElement>(null)
@@ -613,6 +625,7 @@ export default function KnowledgePage({
     setDocSearch('')
     setDocTagFilter('')
     setDocTypeFilter('all')
+    setDocStatus('all')
   }
 
   useEffect(() => {
@@ -702,21 +715,27 @@ export default function KnowledgePage({
     }
   }
 
-  async function uploadFiles(list: KnowledgeUploadFile[]) {
+  async function uploadFiles(list: KnowledgeUploadFile[], retrySlot?: number) {
     if (!selectedKB || list.length === 0) return
     const signal = beginUpload()
     if (!signal) return
     if (currentKb.current === selectedKB.id) resetDocumentFilters()
-    setUploadQueue(list.map(({ file, sourcePath }, slot) => ({ slot, name: sourcePath || file.name, status: 'pending' })))
+    if (retrySlot === undefined) {
+      setUploadQueue(list.map(({ file, sourcePath }, slot) => ({ slot, name: sourcePath || file.name, status: 'pending' })))
+    } else {
+      setUploadQueue(prev => prev.map(it => it.slot === retrySlot
+        ? { slot: it.slot, name: it.name, status: 'pending' } : it))
+    }
     let successCount = 0
     try {
       for (let idx = 0; idx < list.length; idx++) {
         if (signal.aborted) return
+        const slot = retrySlot ?? idx
         const { file, sourcePath } = list[idx]
         const expectedChannel = pickExpectedEngineLabel(file.name, selectedKB.parser_engine_rules)
         setUploadQueue((prev) =>
           prev.map(it =>
-            it.slot === idx ? { ...it, status: 'uploading', detail: `上传中（渠道：${expectedChannel}）...` } : it,
+            it.slot === slot ? { ...it, status: 'uploading', detail: `上传中（渠道：${expectedChannel}）...` } : it,
           ),
         )
         try {
@@ -729,18 +748,23 @@ export default function KnowledgePage({
             headers: apiHeaders(),
             body: fd,
           })
-          const data = await res.json()
+          const data = await res.json().catch(() => null)
           if (signal.aborted) return
-          if (!res.ok) {
+          const receipt = uploadReceipt(res.status, data)
+          if (receipt !== 'accepted') {
+            const detail = data?.error || res.statusText || t('kb.processingError')
             setUploadQueue((prev) =>
               prev.map(it =>
-                it.slot === idx ? { ...it, status: 'error', detail: data.error || res.statusText } : it,
+                it.slot === slot ? {
+                  ...it, status: 'error', detail: typeof detail === 'string' ? detail : t('kb.processingError'),
+                  unconfirmed: receipt === 'verify', retry: receipt === 'retry' ? list[idx] : undefined,
+                } : it,
               ),
             )
           } else {
             successCount++
             if (res.status === 202) {
-              setUploadQueue(prev => prev.map(it => it.slot === idx
+              setUploadQueue(prev => prev.map(it => it.slot === slot
                 ? { ...it, status: 'done', documentId: data.id, detail: t('kb.uploadReceived') } : it))
               continue
             }
@@ -755,16 +779,16 @@ export default function KnowledgePage({
               : `${ch.label} · ${chunkCnt} 切片${imgCnt ? ` · ${imgCnt} 图` : ''}${durText}`
             setUploadQueue((prev) =>
               prev.map(it =>
-                it.slot === idx
+                it.slot === slot
                   ? { ...it, status: 'done', detail, fallback: ch.isFallback, fallbackReason: ch.fallbackReason }
                   : it,
               ),
             )
           }
-        } catch (err: any) {
+        } catch {
           if (signal.aborted) return
           setUploadQueue((prev) =>
-            prev.map(it => (it.slot === idx ? { ...it, status: 'error', detail: err?.message || '网络异常' } : it)),
+            prev.map(it => (it.slot === slot ? { ...it, status: 'error', unconfirmed: true } : it)),
           )
         }
       }
@@ -876,8 +900,8 @@ export default function KnowledgePage({
     return () => window.clearInterval(timer)
   }, [selectedKbId, docs, docLoad])
 
-  async function retryAllFailedDocs() {
-    if (!selectedKB || retryingFailedDocs) return
+  async function retryMatchingDocs() {
+    if (!selectedKB || !isAdmin || docLoad !== 'ready' || retryingFailedDocs || reparsingDocId) return
     const failed = retryableDocs
     if (failed.length === 0) return
     setRetryingFailedDocs(true)
@@ -900,10 +924,6 @@ export default function KnowledgePage({
       setReparsingDocId(null)
       setRetryingFailedDocs(false)
     }
-  }
-
-  function isProcessing(d: KBDocItem) {
-    return d.status === 'pending' || d.status === 'indexing'
   }
 
   function processingStatus(d: KBDocItem, fallback: boolean) {
@@ -2018,19 +2038,6 @@ export default function KnowledgePage({
         {detailTab === 'docs' &&
           (() => {
             const allTags = Array.from(new Set(docs.flatMap((d) => d.tags || []))).sort()
-            const q = docSearch.trim().toLowerCase()
-            const filteredDocs = docs.filter((d) => {
-              if (docTypeFilter !== 'all') {
-                const dt = d.doc_type === 'faq' ? 'faq' : 'document'
-                if (dt !== docTypeFilter) return false
-              }
-              if (docTagFilter && !(d.tags || []).includes(docTagFilter)) return false
-              if (q) {
-                const hay = `${d.filename} ${d.source_path || ''} ${d.summary || ''} ${d.parser_used || ''} ${(d.tags || []).join(' ')}`.toLowerCase()
-                if (!hay.includes(q)) return false
-              }
-              return true
-            })
             const pagedDocs = paginateItems(filteredDocs, docPage, docPageSize)
             const listError = docLoad === 'error' && (
               <Alert
@@ -2080,6 +2087,7 @@ export default function KnowledgePage({
                     <>
                       <Tag variant="filled" className="m-0 text-[11px]">
                         {docLoad !== 'ready' && !docs.length ? '—'
+                          : hasDocFilters ? t('kb.matches', { count: filteredDocs.length, total: docs.length })
                           : docs.length === 1 ? t('kb.oneDoc') : t('kb.docCount', { count: docs.length })}
                       </Tag>
                       {allTags.length > 0 && (
@@ -2117,7 +2125,7 @@ export default function KnowledgePage({
                       <Input
                         id="kb-doc-search"
                         name="kb-doc-search"
-                        aria-label="检索文档名称、摘要或标签"
+                        aria-label={t('kb.searchDocs')}
                         allowClear
                         value={docSearch}
                         onChange={(e) => {
@@ -2125,7 +2133,8 @@ export default function KnowledgePage({
                           resetDocumentSelection()
                         }}
                         prefix={<Search className="h-3.5 w-3.5 text-[#8F959E]" />}
-                        placeholder="搜索文档名称..."
+                        placeholder={t('kb.quickSearch')}
+                        title={t('kb.searchDocs')}
                         className="w-48"
                       />
                       <Segmented
@@ -2146,8 +2155,8 @@ export default function KnowledgePage({
                         value={docViewMode}
                         onChange={(val) => { setSelectedDocIds([]); setDocViewMode(val as 'list' | 'grid') }}
                         options={[
-                          { value: 'list', icon: <List className="h-3.5 w-3.5" /> },
-                          { value: 'grid', icon: <LayoutGrid className="h-3.5 w-3.5" /> },
+                          { value: 'list', title: t('kb.listView'), label: <span className="sr-only">{t('kb.listView')}</span>, icon: <List className="h-3.5 w-3.5" /> },
+                          { value: 'grid', title: t('kb.gridView'), label: <span className="sr-only">{t('kb.gridView')}</span>, icon: <LayoutGrid className="h-3.5 w-3.5" /> },
                         ]}
                       />
                       <Dropdown menu={{ items: addDocMenuItems }} trigger={['click']} disabled={uploadingFile}>
@@ -2238,7 +2247,7 @@ export default function KnowledgePage({
                           }`}
                         >
                           <div className="flex items-center justify-between gap-2">
-                            <span data-i18n-ignore="true" title={item.name} className="truncate font-medium text-[#1F2329]">{item.name}</span>
+                            <span data-i18n-ignore="true" title={item.name} className="mr-auto truncate font-medium text-[#1F2329]">{item.name}</span>
                             <Tag
                               color={outcomes[i]?.tone ?? (
                                 item.status === 'done'
@@ -2257,8 +2266,25 @@ export default function KnowledgePage({
                               {outcomes[i] ? t(outcomes[i].key)
                                 : item.status === 'pending' ? t('kb.waitingToSend')
                                 : item.status === 'uploading' ? t('kb.sending')
+                                : item.unconfirmed ? t('kb.unknownReceipt')
                                 : item.detail || t(item.status === 'done' ? 'kb.complete' : 'kb.processingError')}
                             </Tag>
+                            {item.retry && (
+                              <Button type="link" size="small" disabled={uploadingFile} title={t('kb.retryFileHint')}
+                                onClick={() => item.retry && void uploadFiles([item.retry], item.slot)}>
+                                {t('kb.retryTransfer')}
+                              </Button>
+                            )}
+                            {item.unconfirmed && (
+                              <Button type="link" size="small" onClick={() => {
+                                resetDocumentFilters()
+                                setDocSearch(item.name.split('/').pop() || item.name)
+                                void loadDocs(selectedKB.id)
+                                notify(t('kb.checkingReceipt'))
+                              }}>
+                                {t('kb.checkReceipt')}
+                              </Button>
+                            )}
                           </div>
                           {item.fallback && item.fallbackReason && (
                             <div className="mt-1 break-all font-mono text-[10.5px] text-amber-800">
@@ -2271,41 +2297,35 @@ export default function KnowledgePage({
                   </Card>
                 )}
 
-                {/* Failed Docs Recovery Banner (RAGFlow / WeKnora style one-click batch retry) */}
-                {isAdmin && retryableDocs.length > 0 && (
-                  <Alert
-                    type="warning"
-                    showIcon
-                    title={
-                      <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                        <span>
-                          {t('kb.failedCount', { count: retryableDocs.length })}
-                        </span>
-                        <Button
-                          size="small"
-                          type="primary"
-                          loading={retryingFailedDocs}
-                          disabled={!!reparsingDocId}
-                          onClick={retryAllFailedDocs}
-                        >
-                          {t('kb.retryAll')}
-                        </Button>
-                      </div>
-                    }
-                  />
-                )}
-
                 {filteredDocs.length > 0 && listError}
-                {docLoad !== 'error' && docs.some(isProcessing) && (
-                  <Alert
-                    type="info"
-                    showIcon
-                    title={
-                      <span className="text-xs">
-                        {t('kb.progress', { count: docs.filter(isProcessing).length })}
-                      </span>
-                    }
-                  />
+                {(docCounts.failed > 0 || docCounts.processing > 0 || hasDocFilters) && (
+                  <div className="flex flex-wrap items-center gap-2 text-xs" role="group" aria-label={t('kb.filterStatus')}>
+                    {(['all', 'processing', 'failed'] as const).map(status => {
+                      const active = docStatus === status
+                      if (status !== 'all' && !active && !docCounts[status]) return null
+                      const label = status === 'all' ? t('kb.all') : status === 'processing' ? t('kb.working') : t('kb.processingError')
+                      return (
+                        <button key={status} type="button" aria-pressed={active}
+                          className={`inline-flex min-h-8 items-center gap-1.5 rounded-lg border px-2.5 font-medium transition-colors focus-visible:outline-2 focus-visible:outline-[#0B7A56] ${active
+                            ? 'border-[#B1DFCD] bg-[#EAF8F1] text-[#086B4D]'
+                            : 'border-[#E5E7EB] bg-white text-[#52525B] hover:bg-[#F7F8FA]'}`}
+                          onClick={() => { if (!active) { setDocStatus(status); resetDocumentSelection() } }}>
+                          {status !== 'all' && <span aria-hidden className={`size-1.5 rounded-full ${status === 'failed' ? 'bg-[#D94841]' : 'bg-[#3973C5]'}`} />}
+                          {label} <span className="tabular-nums">{docCounts[status]}</span>
+                        </button>
+                      )
+                    })}
+                    {hasDocFilters && <Button type="link" size="small" onClick={resetDocumentFilters}>{t('kb.clearFilters')}</Button>}
+                    {docLoad === 'ready' && docCounts.processing > 0 && (
+                      <span className="text-[#666D78]" title={t('kb.progress', { count: docCounts.processing })}>{t('kb.progressShort')}</span>
+                    )}
+                    {isAdmin && retryableDocs.length > 0 && (
+                      <Button size="small" className="ml-auto" loading={retryingFailedDocs}
+                        disabled={!!reparsingDocId || docLoad !== 'ready'} onClick={retryMatchingDocs}>
+                        {t('kb.retryMatching', { count: retryableDocs.length })}
+                      </Button>
+                    )}
+                  </div>
                 )}
 
                 {/* DOCUMENT VIEW: GRID OR ANTD TABLE */}
@@ -2980,11 +3000,11 @@ export default function KnowledgePage({
                             title: h.title,
                             heading_path: h.heading_path,
                             match_type: h.match_type,
-                            score: Number(h.score.toFixed(4)),
-                            vector_score: Number(h.vector_score.toFixed(4)),
-                            keyword_score: Number(h.keyword_score.toFixed(4)),
-                            rrf_score: Number(h.rrf_score.toFixed(4)),
-                            rerank_score: Number(h.rerank_score.toFixed(4)),
+                            score: diagnosticScore(h.score),
+                            vector_score: diagnosticScore(h.vector_score),
+                            keyword_score: diagnosticScore(h.keyword_score),
+                            rrf_score: diagnosticScore(h.rrf_score),
+                            rerank_score: diagnosticScore(h.rerank_score),
                           })),
                         }
                         void copyTextReliable(JSON.stringify(payload, null, 2)).then((ok) => {
@@ -3085,7 +3105,7 @@ export default function KnowledgePage({
                 </div>
               ) : (
                 searchResult.items.map((h, i) => (
-                  <Card key={h.chunk_id || i} variant="outlined" size="small" className="border-[#EAECEF] shadow-none">
+                  <Card key={[h.chunk_id, i].join("-")} variant="outlined" size="small" className="border-[#EAECEF] shadow-none">
                     <div className="space-y-2.5 text-xs">
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <Space size={6} wrap>
@@ -3113,7 +3133,7 @@ export default function KnowledgePage({
                           )}
                         </Space>
                         <span className="font-mono text-xs font-semibold text-[#0D9468]">
-                          综合分 {h.score.toFixed(3)}
+                          综合分 {displayScore(h.score)}
                         </span>
                       </div>
                       {h.image_url && (
@@ -3125,9 +3145,9 @@ export default function KnowledgePage({
                           />
                         </a>
                       )}
-                      <p className="m-0 whitespace-pre-wrap leading-relaxed text-[#4E5969]">{h.content}</p>
+                      <p data-i18n-ignore="true" className="m-0 whitespace-pre-wrap [overflow-wrap:anywhere] leading-relaxed text-[#4E5969]">{h.content}</p>
                       {h.neighbor_context && (
-                        <div className="whitespace-pre-wrap rounded-md bg-[#F8F9FB] p-2.5 text-[11px] leading-relaxed text-[#4E5969]">
+                        <div className="whitespace-pre-wrap [overflow-wrap:anywhere] rounded-md bg-[#F8F9FB] p-2.5 text-[11px] leading-relaxed text-[#4E5969]">
                           <div className="mb-1 font-semibold text-indigo-700">邻域扩展上下文 (#k±1)</div>
                           {h.neighbor_context}
                         </div>
@@ -3139,7 +3159,7 @@ export default function KnowledgePage({
                             { label: '关键词匹配', val: h.keyword_score, color: '#0F766E' },
                             {
                               label: h.rerank_score > 0 ? 'Rerank 精排' : 'RRF 融合',
-                              val: h.rerank_score > 0 ? h.rerank_score : Math.min(1, h.rrf_score * 30),
+                              val: h.rerank_score > 0 ? h.rerank_score : Number.isFinite(h.rrf_score) ? Math.min(1, h.rrf_score * 30) : NaN,
                               raw: h.rerank_score > 0 ? h.rerank_score : h.rrf_score,
                               color: '#7C3AED',
                             },
@@ -3147,10 +3167,10 @@ export default function KnowledgePage({
                             <div key={m.label}>
                               <div className="flex items-center justify-between font-mono text-[#8F959E]">
                                 <span>{m.label}</span>
-                                <span className="text-[#1F2329]">{(m.raw ?? m.val).toFixed(3)}</span>
+                                <span className="text-[#1F2329]">{displayScore(m.raw ?? m.val)}</span>
                               </div>
                               <Progress
-                                percent={Math.min(100, Math.max(4, Math.round(m.val * 100)))}
+                                percent={Number.isFinite(m.val) ? Math.min(100, Math.max(0, Math.round(m.val * 100))) : 0}
                                 size="small"
                                 showInfo={false}
                                 strokeColor={m.color}

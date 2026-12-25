@@ -140,3 +140,48 @@ func TestBackgroundUploadRetry(t *testing.T) {
 		t.Fatal(n, err, f.calls.Load())
 	}
 }
+
+type rejectedUploadStorage struct{ *uploadFixture }
+
+func (*rejectedUploadStorage) Put(context.Context, string, io.Reader, int64, string) (core.ObjectMeta, error) {
+	return core.ObjectMeta{}, errors.New("storage unavailable")
+}
+
+func TestBackgroundUploadRefusedBeforeQueue(t *testing.T) {
+	f := &uploadFixture{}
+	for code, reg := range map[int]*core.Registry{
+		503: nil,
+		502: {Storage: &rejectedUploadStorage{f}, Parser: f, Knowledge: drivers.NewPGKnowledgeEngine(&db.Store{}, uploadEmbedder{})},
+	} {
+		s := Server{registry: reg}
+		rec := httptest.NewRecorder()
+		s.queueUpload(rec, httptest.NewRequest("POST", "/", nil), "kb", "doc.txt", "", "text/plain", []byte("doc"))
+		var body map[string]any
+		if json.Unmarshal(rec.Body.Bytes(), &body) != nil || rec.Code != code || body["upload_retryable"] != true || body["id"] != nil || body["error"] == nil {
+			t.Fatalf("expected %d before queue, got %d %s", code, rec.Code, rec.Body)
+		}
+	}
+}
+
+func TestBackgroundUploadQueueErrorDoesNotOfferResend(t *testing.T) {
+	url := os.Getenv("CORPDOCK_UPLOAD_TEST_DATABASE_URL")
+	if url == "" {
+		t.Skip("requires disposable upload test database")
+	}
+	store, err := db.Connect(context.Background(), url)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Force a queue write failure after the original has been stored.
+	store.Close()
+	f := &uploadFixture{}
+	s := Server{store: store, registry: &core.Registry{
+		Storage: f, Parser: f, Knowledge: drivers.NewPGKnowledgeEngine(store, uploadEmbedder{}),
+	}}
+	rec := httptest.NewRecorder()
+	s.queueUpload(rec, httptest.NewRequest("POST", "/", nil), "kb", "doc.txt", "", "text/plain", []byte("doc"))
+	var body map[string]any
+	if string(f.data) != "doc" || json.Unmarshal(rec.Body.Bytes(), &body) != nil || rec.Code != 500 || body["upload_retryable"] != nil || body["error"] == nil {
+		t.Fatalf("expected queue failure without resend, got %d %s", rec.Code, rec.Body)
+	}
+}

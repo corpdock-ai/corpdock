@@ -22,7 +22,7 @@ import (
 
 func (s *Server) queueUpload(w http.ResponseWriter, r *http.Request, kb, name, path, mime string, raw []byte) {
 	if s.registry == nil || s.registry.Storage == nil || s.registry.Parser == nil || s.registry.Knowledge == nil {
-		writeJSON(w, 503, map[string]string{"error": "文件存储或解析服务未就绪"})
+		writeJSON(w, 503, map[string]any{"upload_retryable": true, "error": "文件存储或解析服务未就绪"})
 		return
 	}
 	id := "doc-" + uuid.NewString()
@@ -31,7 +31,7 @@ func (s *Server) queueUpload(w http.ResponseWriter, r *http.Request, kb, name, p
 	defer cancel()
 	meta, err := s.registry.Storage.Put(ctx, key, bytes.NewReader(raw), int64(len(raw)), mime)
 	if err != nil || meta.Key == "" {
-		writeJSON(w, 502, map[string]string{"error": "原件保存失败，请重新上传"})
+		writeJSON(w, 502, map[string]any{"upload_retryable": true, "error": "原件保存失败，请重新上传"})
 		return
 	}
 	_, err = s.store.Pool.Exec(ctx, `INSERT INTO kb_documents (id,kb_id,filename,source_path,object_key,object_size,storage_provider,parser_used,status,upload_lease_until)

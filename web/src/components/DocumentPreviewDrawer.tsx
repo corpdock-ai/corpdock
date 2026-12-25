@@ -105,7 +105,7 @@ export default function DocumentPreviewDrawer({
   const [refreshingUrl, setRefreshingUrl] = useState(false)
   const [activeHeadingIdx, setActiveHeadingIdx] = useState<number | null>(null)
   const [activeHighlight, setActiveHighlight] = useState('')
-  const [highlightFound, setHighlightFound] = useState(false)
+  const [highlightFound, setHighlightFound] = useState<boolean | null>(null)
   const readerScrollRef = useRef<HTMLDivElement>(null)
 
   const locateHighlightPassage = (queryText: string) => {
@@ -119,9 +119,9 @@ export default function DocumentPreviewDrawer({
       el.removeAttribute('data-jump-highlight')
       el.classList.remove('bg-amber-100/80', 'ring-2', 'ring-amber-400/70', 'rounded-md', 'px-2', 'py-1')
     })
-    const blocks = Array.from(container.querySelectorAll('p, li, h1, h2, h3, h4, td, blockquote, pre'))
+    const blocks = Array.from(container.querySelectorAll('p, li, h1, h2, h3, h4, tr, td, blockquote, pre'))
     const bestIdx = findBestHighlightBlockIndex(
-      blocks.map((el) => el.textContent || ''),
+      blocks.map(el => el.tagName === 'TR' ? Array.from(el.children, cell => cell.textContent).join(' ') : el.textContent || ''),
       needleRaw,
     )
     const matched = bestIdx >= 0 ? blocks[bestIdx] : null
@@ -141,6 +141,7 @@ export default function DocumentPreviewDrawer({
   )
 
   useEffect(() => {
+    setHighlightFound(null)
     setActiveHighlight((highlightQuery || '').trim())
   }, [highlightQuery, docId])
 
@@ -1240,12 +1241,12 @@ export default function DocumentPreviewDrawer({
               {activeHighlight && (
                 <div className="mb-4 flex items-center justify-between gap-2 rounded-lg border border-amber-200 bg-amber-50/90 px-3.5 py-2 text-xs text-amber-900">
                   <span className="truncate">
-                    {highlightFound ? '已定位并高亮匹配段落：' : '正在匹配关键词：'}
-                    <strong data-i18n-ignore="true">「{activeHighlight}」</strong>
+                    {t(highlightFound === null ? 'reader.finding' : highlightFound ? 'reader.found' : 'reader.unmatched')}
+                    <strong title={activeHighlight} data-i18n-ignore="true">「{activeHighlight}」</strong>
                   </span>
                   <div className="flex shrink-0 items-center gap-1.5">
                     <Button size="small" onClick={() => locateHighlightPassage(activeHighlight)}>
-                      重新定位
+                      {t('reader.relocate')}
                     </Button>
                     <Button
                       size="small"
@@ -1259,7 +1260,7 @@ export default function DocumentPreviewDrawer({
                         })
                       }}
                     >
-                      清除
+                      {t('reader.clearMark')}
                     </Button>
                   </div>
                 </div>

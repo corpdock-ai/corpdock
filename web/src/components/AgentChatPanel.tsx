@@ -1,3 +1,5 @@
+import { useI18n } from '../i18n/I18nProvider'
+import { citationBadge } from '../lib/retrievalScores'
 import { ReplyBuffer } from '../lib/chatSession'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Alert, Button, Drawer, Input, Modal, Segmented, Select, Tag, Tooltip } from 'antd'
@@ -110,7 +112,9 @@ import {
   parseSlashPinCommand,
   summarizeToolArgs,
 } from '../lib/agentRuntime'
-import { compactUsedCitations, groupCitationsByDocument } from '../lib/citations'
+import { citationHighlight } from '../lib/highlightPassage'
+import { buildDisplayBlocks, toolResultFailed, type DisplayBlock, type ToolBlock } from '../lib/chatBlocks'
+import { groupCitationsByDocument } from '../lib/citations'
 import { useConfirmAction } from '../lib/confirmDialog'
 import {
   VoiceRecognitionInstance,
@@ -142,154 +146,6 @@ interface Props {
   onConsumedPrefill?: () => void
   currentUserId: string
   currentUserRole?: string
-}
-
-type ToolBlock = {
-  kind: 'tool'
-  callId?: string
-  tool: string
-  args: string
-  result?: string
-  meta?: Record<string, any>
-  step?: number
-  parallel?: boolean
-  batchSize?: number
-}
-
-type DisplayBlock =
-  | { kind: 'user'; content: string; seq?: number; images?: string[]; steered?: boolean }
-  | { kind: 'thinking'; content: string }
-  | ToolBlock
-  | { kind: 'approval'; content: string; meta: Record<string, any> }
-  | { kind: 'compaction'; content: string; meta: Record<string, any> }
-  | { kind: 'artifact'; artifact: Record<string, any> }
-  | {
-      kind: 'message'
-      content: string
-      meta?: Record<string, any>
-      seq?: number
-      traceId?: string
-      doneMeta?: Record<string, any>
-      citations?: CitationItem[]
-    }
-  | { kind: 'error'; content: string }
-
-function buildDisplayBlocks(events: AgentEvent[]): DisplayBlock[] {
-  const blocks: DisplayBlock[] = []
-  let pendingCitations: CitationItem[] = []
-
-  for (const ev of events) {
-    const seq = ev.seq ?? (typeof ev.metadata?.seq === 'number' ? ev.metadata.seq : undefined)
-    if (ev.type === 'user' && ev.content) {
-      pendingCitations = []
-      const imgs = Array.isArray(ev.metadata?.images) ? (ev.metadata.images as string[]) : undefined
-      const steered = Boolean(ev.metadata?.steered)
-      blocks.push({ kind: 'user', content: ev.content, seq, images: imgs && imgs.length > 0 ? imgs : undefined, steered })
-    } else if (ev.type === 'thinking' && ev.content) {
-      const prev = blocks[blocks.length - 1]
-      if (prev && prev.kind === 'thinking') {
-        prev.content = `${prev.content}\n\n${ev.content}`
-      } else {
-        blocks.push({ kind: 'thinking', content: ev.content })
-      }
-    } else if (ev.type === 'approval_required') {
-      blocks.push({ kind: 'approval', content: ev.content || '', meta: ev.metadata || {} })
-    } else if (ev.type === 'compaction') {
-      blocks.push({ kind: 'compaction', content: ev.content || '', meta: ev.metadata || {} })
-    } else if (ev.type === 'tool_call') {
-      blocks.push({
-        kind: 'tool',
-        callId: ev.metadata?.call_id ? String(ev.metadata.call_id) : undefined,
-        tool: ev.content || String(ev.metadata?.tool ?? 'tool'),
-        args: String(ev.metadata?.args ?? JSON.stringify(ev.metadata ?? {}, null, 2)),
-        step: Number(ev.metadata?.step ?? 0) || undefined,
-        parallel: Boolean(ev.metadata?.parallel),
-        batchSize: Number(ev.metadata?.batch_size ?? 0) || undefined,
-      })
-    } else if (ev.type === 'tool_result') {
-      const cits = ev.metadata?.meta?.citations || ev.metadata?.citations
-      if (Array.isArray(cits) && cits.length > 0) {
-        pendingCitations = cits
-      }
-      const evCallId = ev.metadata?.call_id ? String(ev.metadata.call_id) : ''
-      const evTool = String(ev.metadata?.tool ?? '')
-      let attached = false
-      if (evCallId) {
-        for (let i = 0; i < blocks.length; i++) {
-          const b = blocks[i]
-          if (b.kind === 'tool' && b.result === undefined && b.callId === evCallId) {
-            b.result = ev.content ?? ''
-            b.meta = ev.metadata
-            if (ev.metadata?.parallel) b.parallel = true
-            attached = true
-            break
-          }
-        }
-      }
-      if (!attached && evTool) {
-        for (let i = 0; i < blocks.length; i++) {
-          const b = blocks[i]
-          if (b.kind === 'tool' && b.result === undefined && b.tool === evTool) {
-            b.result = ev.content ?? ''
-            b.meta = ev.metadata
-            if (ev.metadata?.parallel) b.parallel = true
-            attached = true
-            break
-          }
-        }
-      }
-      if (!attached) {
-        for (let i = blocks.length - 1; i >= 0; i--) {
-          const b = blocks[i]
-          if (b.kind === 'tool' && b.result === undefined) {
-            b.result = ev.content ?? ''
-            b.meta = ev.metadata
-            if (ev.metadata?.parallel) b.parallel = true
-            attached = true
-            break
-          }
-        }
-      }
-      if (!attached) {
-        blocks.push({
-          kind: 'tool',
-          tool: evTool || 'tool',
-          args: '{}',
-          result: ev.content ?? '',
-          meta: ev.metadata,
-          parallel: Boolean(ev.metadata?.parallel),
-        })
-      }
-    } else if (ev.type === 'artifact' && ev.metadata) {
-      blocks.push({ kind: 'artifact', artifact: ev.metadata })
-    } else if (ev.type === 'message' && ev.content) {
-      const rawCits = Array.isArray(ev.metadata?.citations)
-        ? (ev.metadata.citations as CitationItem[])
-        : pendingCitations
-      const compacted = rawCits.length > 0 ? compactUsedCitations(ev.content, rawCits) : null
-      blocks.push({
-        kind: 'message',
-        content: compacted ? compacted.content : ev.content,
-        meta: ev.metadata,
-        seq,
-        citations: compacted && compacted.citations.length > 0 ? compacted.citations : undefined,
-      })
-      pendingCitations = []
-    } else if (ev.type === 'done' && ev.metadata) {
-      for (let i = blocks.length - 1; i >= 0; i--) {
-        const b = blocks[i]
-        if (b.kind === 'message') {
-          if (ev.metadata.trace_id) b.traceId = String(ev.metadata.trace_id)
-          b.doneMeta = ev.metadata
-          if (seq && (!b.seq || seq > b.seq)) b.seq = seq
-          break
-        }
-      }
-    } else if (ev.type === 'error' && ev.content) {
-      blocks.push({ kind: 'error', content: ev.content })
-    }
-  }
-  return blocks
 }
 
 function parseUserAttachments(content: string): { text: string; files: string[] } {
@@ -806,10 +662,12 @@ function ToolInspectorCard({ block }: { block: ToolBlock }) {
   const [authSaving, setAuthSaving] = useState(false)
   const [authDone, setAuthDone] = useState(false)
   const [authErr, setAuthErr] = useState('')
+  const { t } = useI18n()
   const done = block.result !== undefined
-  const ok = block.meta?.meta?.ok !== false
+  const ok = !toolResultFailed(block)
+  const emptyResult = block.interrupted ? t('trace.noReceipt') : done ? t('trace.emptyResult') : t('trace.wait')
   const toolMeta = TOOL_BADGE_MAP[block.tool] || {
-    label: block.tool.startsWith('mcp_') ? '调用外部工具' : '处理步骤',
+    label: block.tool.startsWith('mcp_') ? t('trace.invokeExternal') : t('trace.step'),
     icon: Terminal,
   }
   const ToolIcon = toolMeta.icon
@@ -888,15 +746,18 @@ function ToolInspectorCard({ block }: { block: ToolBlock }) {
           {argSummary && (
             <span
               className="min-w-0 truncate rounded bg-white/90 px-1.5 py-0.5 font-mono text-[10.5px] text-[#71717A]"
+              data-i18n-ignore="true"
               title={argSummary}
             >
               {argSummary}
             </span>
           )}
-          {!done ? (
+          {block.interrupted ? (
+            <Tag variant="filled" color="warning">{t('trace.missing')}</Tag>
+          ) : !done ? (
             <span className="inline-flex shrink-0 items-center gap-1 text-[11px] text-[#0B7A56]">
               <Loader2 className="h-3 w-3 animate-spin" />
-              进行中
+              {t('trace.inProgress')}
             </span>
           ) : ok ? (
             <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-[#0D9468]" />
@@ -910,7 +771,7 @@ function ToolInspectorCard({ block }: { block: ToolBlock }) {
             </span>
           ) : (
             <span className="shrink-0 rounded-full bg-rose-50 px-1.5 py-0.5 text-[10px] font-medium text-rose-600">
-              未完成
+              {t('trace.failed')}
             </span>
           )}
         </div>
@@ -925,7 +786,7 @@ function ToolInspectorCard({ block }: { block: ToolBlock }) {
           )}
           {block.parallel && (
             <span className="rounded bg-[#EEF7F3] px-1.5 py-0.5 text-[9.5px] font-medium text-[#0B7A56]">
-              并行
+              {t('trace.parallelCall')}
             </span>
           )}
           {truncated && (
@@ -1076,7 +937,7 @@ function ToolInspectorCard({ block }: { block: ToolBlock }) {
                     : 'text-[#71717A] hover:text-[#18181B]'
                 }`}
               >
-                执行结果
+                {t('trace.output')}
               </button>
               <button
                 type="button"
@@ -1087,14 +948,15 @@ function ToolInspectorCard({ block }: { block: ToolBlock }) {
                     : 'text-[#71717A] hover:text-[#18181B]'
                 }`}
               >
-                请求参数
+                {t('trace.parameters')}
               </button>
               <span className="ml-1.5 font-mono text-[10px] text-[#A1A1AA]">{block.tool}</span>
             </div>
             <button
               type="button"
               onClick={copyActive}
-              className="inline-flex items-center gap-1 rounded px-2 py-0.5 text-[11px] text-[#71717A] hover:bg-black/[0.05] hover:text-[#18181B]"
+              disabled={tab === 'result' && !block.result}
+              className="inline-flex disabled:opacity-40 items-center gap-1 rounded px-2 py-0.5 text-[11px] text-[#71717A] hover:bg-black/[0.05] hover:text-[#18181B]"
             >
               {copied ? <Check className="h-3 w-3 text-[#0D9468]" /> : <Copy className="h-3 w-3" />}
               {copied ? '已复制' : '复制'}
@@ -1127,8 +989,8 @@ function ToolInspectorCard({ block }: { block: ToolBlock }) {
               })}
             </div>
           ) : (
-            <pre className="max-h-60 overflow-auto bg-white p-3 font-mono text-[11.5px] leading-relaxed text-[#3F3F46]">
-              {tab === 'result' ? block.result || '等待结果...' : formattedArgs}
+            <pre data-i18n-ignore="true" className="max-h-60 overflow-auto bg-white p-3 font-mono text-[11.5px] leading-relaxed text-[#3F3F46]">
+              {tab === 'result' ? block.result || emptyResult : formattedArgs}
             </pre>
           )}
         </div>
@@ -1150,6 +1012,9 @@ function ExecutionTraceGroup({
   }, [defaultOpen])
 
   const toolItems = items.filter((it): it is ToolBlock => it.kind === 'tool')
+  const { t } = useI18n()
+  const received = toolItems.filter(it => it.result !== undefined).length
+  const failed = toolItems.filter(it => toolResultFailed(it) && !it.meta?.meta?.skipped && !it.meta?.meta?.plan_only_blocked && !it.meta?.meta?.ask_readonly_blocked).length
   const thinkCount = items.filter((it) => it.kind === 'thinking').length
   const totalDurMs = toolItems.reduce((acc, t) => acc + Number(t.meta?.duration_ms || 0), 0)
   const totalDurLabel = formatDurationMs(totalDurMs)
@@ -1159,7 +1024,7 @@ function ExecutionTraceGroup({
   const uniqueLabels = Array.from(
     new Set(
       toolItems.map(
-        (t) => TOOL_BADGE_MAP[t.tool]?.label || (t.tool.startsWith('mcp_') ? '外部工具' : t.tool),
+        (item) => TOOL_BADGE_MAP[item.tool]?.label || (item.tool.startsWith('mcp_') ? t('trace.external') : item.tool),
       ),
     ),
   )
@@ -1177,7 +1042,7 @@ function ExecutionTraceGroup({
             <Zap className="h-3.5 w-3.5 shrink-0 text-[#0D9468]" />
             <span className="shrink-0 font-medium text-[#1F2329]">
               {toolItems.length > 0
-                ? `已完成 ${toolItems.length} 次工具调用`
+                ? t('trace.results', { received, count: toolItems.length }) + (failed ? t('trace.failures', { count: failed }) : '')
                 : `已完成 ${thinkCount} 段自主思考`}
             </span>
             {uniqueLabels.length > 0 && (
@@ -1194,7 +1059,7 @@ function ExecutionTraceGroup({
           </div>
           <div className="flex shrink-0 items-center gap-1.5 text-[11px] text-[#8F959E]">
             {totalDurLabel && <span className="font-mono">{totalDurLabel}</span>}
-            <span>{open ? '收起过程' : '查看过程'}</span>
+            <span>{open ? t('trace.hideSteps') : t('trace.showSteps')}</span>
             {open ? <ChevronDown className="h-3.5 w-3.5" /> : <ChevronRight className="h-3.5 w-3.5" />}
           </div>
         </button>
@@ -1208,7 +1073,7 @@ function ExecutionTraceGroup({
                 it.kind === 'thinking' ? (
                   <ThinkingCard key={i} content={it.content} />
                 ) : (
-                  <ToolInspectorCard key={i} block={it} />
+                  <ToolInspectorCard key={[it.callId, i].join('-')} block={it} />
                 ),
               )}
             </div>
@@ -1314,6 +1179,7 @@ export default function AgentChatPanel({
   currentUserId,
   currentUserRole,
 }: Props) {
+  const { t } = useI18n()
   const confirmAction = useConfirmAction()
   const draftStorageKey = chatDraftKey(currentUserId, compact, sessionId, agent?.id)
   const [draft, setDraft] = useState(() => readChatDraft(draftStorageKey))
@@ -3107,7 +2973,7 @@ export default function AgentChatPanel({
                       i++
                     }
                     if (items.length >= 2) {
-                      const hasPending = items.some((it) => it.kind === 'tool' && it.result === undefined)
+                      const hasPending = items.some((it) => it.kind === 'tool' && it.result === undefined && !it.interrupted)
                       const nextBlock = blocks[i]
                       const followedByReply = Boolean(nextBlock && (nextBlock.kind === 'message' || nextBlock.kind === 'artifact'))
                       traceGroups.set(start, {
@@ -3275,7 +3141,7 @@ export default function AgentChatPanel({
                   return <ThinkingCard key={idx} content={b.content} />
                 }
                 if (b.kind === 'tool') {
-                  return <ToolInspectorCard key={idx} block={b} />
+                  return <ToolInspectorCard key={['tool', b.callId, idx].join('-')} block={b} />
                 }
                 if (b.kind === 'artifact') {
                   const art = b.artifact
@@ -5204,20 +5070,21 @@ export default function AgentChatPanel({
         open={Boolean(activeCitations)}
         onClose={() => setActiveCitations(null)}
         size={400}
-        title={`参考来源 (${activeCitations?.list.length || 0})`}
+        title={t('refs.title', { count: activeCitations?.list.length || 0 })}
         styles={{ body: { padding: 14, background: '#F8F9FB' } }}
       >
         <div className="space-y-3 text-xs">
           {(activeCitations?.list || []).map((c, i) => {
+            const badge = citationBadge(c.match_type, c.score)
             const selected = activeCitations?.selectedIdx === i
             return (
               <div
-                key={c.chunk_id || i}
+                key={`${c.chunk_id}:${i}`}
                 ref={(el) => {
                   citationCardRefs.current[i] = el
                 }}
                 onClick={() => activeCitations && setActiveCitations({ ...activeCitations, selectedIdx: i })}
-                className={`cursor-pointer space-y-2 rounded-lg border p-3.5 transition ${
+                className={`cursor-pointer space-y-2 [overflow-wrap:anywhere] rounded-lg border p-3.5 transition ${
                   selected
                     ? 'border-[#0D9468] bg-[#F6FBF9]'
                     : 'border-[#EAECEF] bg-white hover:border-[#D1D5DB]'
@@ -5225,18 +5092,21 @@ export default function AgentChatPanel({
               >
                 <div className="flex items-start justify-between gap-2">
                   <div className="flex min-w-0 items-center gap-2">
-                    <Tag color={selected ? 'success' : 'default'} variant="filled" className="m-0 font-mono text-[11px]">
+                    <button type="button" aria-label={t('refs.choose', { index: c.index })} aria-pressed={selected}
+                      className={`size-7 shrink-0 rounded-md font-mono text-xs font-semibold focus-visible:outline-2 focus-visible:outline-[#0B7A56] ${selected ? 'bg-[#087454] text-white' : 'bg-[#F0F2F5] text-[#454C58]'}`}>
                       {c.index}
-                    </Tag>
+                    </button>
                     <span data-i18n-ignore="true" className="min-w-0 break-all font-semibold text-[#1F2329]">{c.title}</span>
                   </div>
+                  {badge !== null && (
                   <Tag variant="filled" className="m-0 shrink-0 text-[10.5px]">
-                    相关度 {Math.min(99, Math.round(c.score * 100))}%
+                    {typeof badge === 'number' ? t('refs.relevance', { score: badge }) : t(badge)}
                   </Tag>
+                )}
                 </div>
                 {c.heading_path && (
                   <Tag data-i18n-ignore="true" variant="filled" className="m-0 max-w-full truncate text-[11px]">
-                    章节：{c.heading_path}
+                    <span>{t('refs.section')} · </span>{c.heading_path}
                   </Tag>
                 )}
                 {c.image_url && (
@@ -5258,15 +5128,14 @@ export default function AgentChatPanel({
                 <div data-i18n-ignore="true" className="whitespace-pre-wrap leading-relaxed text-[#4E5969]">{c.content}</div>
                 {c.neighbor && (
                   <div className="rounded-md bg-[#F5F6F8] p-2.5 text-[11px] whitespace-pre-wrap text-[#646A73]">
-                    <div className="mb-0.5 font-medium text-[#8F959E]">相邻上下文</div>
+                    <div className="mb-0.5 font-medium text-[#8F959E]">{t('refs.context')}</div>
                     <div data-i18n-ignore="true">{c.neighbor}</div>
                   </div>
                 )}
                 <div className="flex items-center justify-between gap-2 pt-1 text-[11px] text-[#8F959E]">
                   <span className="inline-flex min-w-0 items-center gap-1.5 truncate">
-                    <span className="shrink-0">来自：</span>
                     <Tag data-i18n-ignore="true" color="cyan" variant="filled" className="m-0 max-w-[180px] truncate text-[10.5px]">
-                      {c.kb_name || '企业知识库'}
+                      {c.kb_name || t('refs.library')}
                     </Tag>
                   </span>
                   {c.kb_id && c.document_id && (
@@ -5278,11 +5147,11 @@ export default function AgentChatPanel({
                         setCitationDocReader({
                           kbId: c.kb_id,
                           docId: c.document_id,
-                          highlight: (c.heading_path || c.content || '').replace(/\s+/g, ' ').trim().slice(0, 36),
+                          highlight: citationHighlight(c.content, c.heading_path),
                         })
                       }}
                     >
-                      查看原文
+                      {t('refs.read')}
                     </Button>
                   )}
                 </div>

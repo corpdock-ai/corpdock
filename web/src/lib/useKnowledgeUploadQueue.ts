@@ -1,3 +1,4 @@
+import type { KnowledgeUploadFile } from './knowledgeUpload'
 import { createContext, createElement, useContext, useEffect, useRef, useState, type ReactNode, type SetStateAction } from 'react'
 
 type Queue = Array<{
@@ -6,6 +7,8 @@ type Queue = Array<{
   name: string
   documentId?: string
   status: 'pending' | 'uploading' | 'done' | 'error'
+  retry?: KnowledgeUploadFile
+  unconfirmed?: boolean
   detail?: string
   fallback?: boolean
   fallbackReason?: string

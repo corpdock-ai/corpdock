@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
+  citationHighlight,
   extractHighlightPhrases,
   findBestHighlightBlockIndex,
   stripMarkdownForHighlight,
@@ -44,4 +45,19 @@ test('extractHighlightPhrases strips figure caption prefix and keeps core senten
   )
   assert.ok(phrases.length > 0)
   assert.ok(phrases[0].includes('2025年Q4华东区销售额达到1.85亿元'))
+})
+
+test('citation jumps to the visible evidence, even if two chunks share a heading', () => {
+  const heading = '第三章 · 差旅审批与报销'
+  const blocks = [heading, '出差前先登记预计金额。', '返程后七个工作日内提交发票，交由财务复核。']
+  for (const [i, body] of [[1, '…出差前先登记预计金额。'], [2, '返程后七个工作日内提交发票…']] as const) {
+    assert.equal(findBestHighlightBlockIndex(blocks, citationHighlight(body, heading)), i)
+  }
+  assert.equal(citationHighlight('  ', heading), heading)
+  assert.equal(citationHighlight('## 第三章 · 差旅审批与报销\n返程后七个工作日内提交发票', heading), '返程后七个工作日内提交发票')
+})
+
+test('table excerpts target a row instead of the repeated column header', () => {
+  const query = citationHighlight('（表格节选）\n| 区域 | 额度 |\n| --- | ---: |\n| 深圳分部 | 9800 |', '额度')
+  assert.equal(findBestHighlightBlockIndex(['区域 额度', '上海分部 6800', '深圳分部 9800'], query), 2)
 })

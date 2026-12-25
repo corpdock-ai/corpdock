@@ -1,3 +1,4 @@
+import { useI18n } from '../i18n/I18nProvider'
 import { Children, ReactNode, Suspense, cloneElement, isValidElement, lazy, useMemo, useRef, useState } from 'react'
 import { Button, Spin, Tooltip } from 'antd'
 import { copyTextReliable } from '../lib/clipboard'
@@ -218,6 +219,7 @@ export default function RichMarkdown({
   onCitationClick,
   onImageClick,
 }: RichMarkdownProps) {
+  const { t } = useI18n()
   const [lightboxImage, setLightboxImage] = useState<{ src: string; alt?: string } | null>(null)
 
   const citationMap = useMemo(() => {
@@ -248,21 +250,21 @@ export default function RichMarkdown({
         const snippet = meta?.content ? meta.content.replace(/\s+/g, ' ').slice(0, 96) : ''
         const tooltipNode = meta ? (
           <div className="max-w-xs space-y-1 text-[11px]">
-            <div className="font-medium">
+            <div data-i18n-ignore="true" className="font-medium [overflow-wrap:anywhere]">
               [{tok.index}] {meta.title}
               {meta.heading_path ? ` · ${meta.heading_path}` : ''}
             </div>
-            {meta.kb_name && <div className="text-[10.5px] opacity-75">知识库：{meta.kb_name}</div>}
+            {meta.kb_name && <div className="text-[10.5px] opacity-75">{t('refs.kb')} · <span data-i18n-ignore="true">{meta.kb_name}</span></div>}
             {snippet && (
-              <div className="opacity-85">
+              <div data-i18n-ignore="true" className="opacity-85 [overflow-wrap:anywhere]">
                 {snippet}
                 {meta.content && meta.content.length > 96 ? '…' : ''}
               </div>
             )}
-            <div className="opacity-70">点击定位原文片段</div>
+            <div className="opacity-70">{t('refs.locateHint')}</div>
           </div>
         ) : (
-          `查看参考来源 [${tok.index}]`
+          t('refs.locate', { index: tok.index })
         )
         return (
           <Tooltip key={`cit-${tok.index}-${i}`} title={tooltipNode}>
@@ -272,7 +274,7 @@ export default function RichMarkdown({
                 e.stopPropagation()
                 onCitationClick?.(tok.index)
               }}
-              aria-label={`定位参考来源 ${tok.index}${meta?.title ? `：${meta.title}` : ''}`}
+              aria-label={`${t('refs.locate', { index: tok.index })}${meta?.title ? ` · ${meta.title}` : ''}`}
               className={`mx-[2px] inline-flex h-[18px] min-w-[18px] -translate-y-[1.5px] cursor-pointer items-center justify-center rounded-md border px-1 align-baseline font-mono text-[10.5px] font-semibold leading-none transition ${
                 isActive
                   ? 'border-[#0D9468] bg-[#0D9468] text-white'
