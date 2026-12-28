@@ -1,0 +1,30 @@
+<!-- CorpDock manual entry, separate from the trial application. -->
+<style>
+  #cd-manual-entry {
+    display: none;
+    position: absolute;
+    top: 43px;
+    right: 154px;
+    align-items: center;
+    gap: 6px;
+    color: #08694e;
+    border-radius: 6px;
+    padding: 5px 9px;
+    font: 500 14px/20px -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC",sans-serif;
+    text-decoration: none;
+  }
+  #root:has(.cd-entry) ~ #cd-manual-entry { display: flex }
+  #cd-manual-entry:hover { background: #eaf7f2 }
+  #cd-manual-entry:focus-visible { outline: 2px solid #0b7959 }
+  #cd-manual-entry span { display: none }
+  html:lang(zh) #cd-manual-entry [lang=zh],
+  html:lang(en) #cd-manual-entry [lang=en],
+  html:lang(ja) #cd-manual-entry [lang=ja] { display: inline }
+</style>
+<a id="cd-manual-entry" href="/docs/" hreflang="zh-CN" target="_blank" rel="noopener noreferrer" data-i18n-ignore="true">
+  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+    <path d="M12 6C9 4 5 4 2 5v14c3-1 7-1 10 1 3-2 7-2 10-1V5c-3-1-7-1-10 1v14"/>
+  </svg>
+  <span lang="zh">使用手册</span><span lang="en">Guide (中文)</span><span lang="ja">ガイド（中国語）</span>
+</a>
+<!-- End CorpDock manual entry -->

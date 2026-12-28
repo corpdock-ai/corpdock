@@ -1,0 +1,190 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>企坞 CorpDock · 功能与设置速查册</title>
+<style>
+@page { size:A4; margin:0 }
+*{box-sizing:border-box}
+body{font:11.7pt/1.78 "PingFang SC","Microsoft YaHei",sans-serif;margin:0;color:#313e43;background:#f0f2f2;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+section{background:white;position:relative;margin:12px auto;width:210mm;height:296.8mm;padding:15mm 17mm 23mm;break-after:page}
+section:last-child{break-after:auto}
+header,footer,.flow li,.result,.slot,.mast{display:flex;align-items:center}
+header,footer{font-size:9.6pt;color:#51665f;justify-content:space-between}
+header{margin-bottom:9mm}
+header b{display:flex;align-items:center;gap:8px;color:#18392e;font-size:13pt;letter-spacing:-.03em}
+header img{width:26px}
+footer{position:absolute;bottom:11mm;left:17mm;right:17mm;padding-top:3.4mm;border-top:1px solid #cfdcd8}
+footer span{letter-spacing:1.6px;font-size:10pt}
+a{color:#08674e;text-decoration:none;font-weight:580}
+a{white-space:nowrap}
+a:after{content:"  ↗"}
+h1,h2,h3,p,ul,ol,figure{margin:0}
+h1{color:#102f27;font-size:25pt;line-height:1.35;letter-spacing:-.5px}
+h2{font-size:15pt;color:#162d26;margin:7mm 0 2.6mm;line-height:1.45}
+b,h3{font-weight:650;color:#132d24}
+p+p{margin-top:2mm}
+.lead{margin-top:2.8mm;color:#52645e;font-size:12pt}
+.mast{background:linear-gradient(105deg,#eff8f3,#d8f5ed);border-radius:4mm;position:relative;overflow:hidden;height:57mm;padding:0 7mm}
+.mast img{position:absolute;right:0;bottom:0;height:100%}
+.mast div{position:relative;z-index:1}
+.mast p{color:#345c50;margin-top:2.8mm}
+.mast h1{font-size:23pt}
+.flow{padding:0;list-style:none;counter-reset:steps}
+.flow li{align-items:flex-start;gap:3.4mm;counter-increment:steps;margin-bottom:3.8mm}
+.flow li:before{content:counter(steps);display:grid;place-items:center;flex:none;line-height:1;width:6.8mm;height:6.8mm;background:#e5f4ee;color:#08684b;border-radius:50%;font-weight:620;font-size:10.5pt}
+.result,.question{background:#eaf7f2;padding:4mm 5mm;gap:4mm;margin-top:6mm;border-radius:3mm;color:#244d3f}
+.result b{flex:none;color:#0b674b}
+.question{border-left:.9mm solid #0e8963;border-radius:0 3mm 3mm 0;font-size:14pt;font-weight:600;margin-bottom:6mm}
+.question span{display:block;font-size:10pt;color:#396458;font-weight:500}
+figure{margin-top:5mm}
+figure img{max-width:100%;display:block;margin:auto;border-radius:2.5mm;border:1px solid #dde5e3;max-height:88mm}
+figcaption{text-align:center;font-size:9.8pt;color:#52645e;margin-top:2mm}
+.slot{margin-top:5mm;align-items:flex-start;gap:7mm}
+.slot img{flex:none;width:72mm;height:auto;display:block;border:1px solid #e2ebe8;border-radius:2mm}
+.slot strong{font-size:11.5pt;color:#0d7153}
+table{border-spacing:0;width:100%;margin-top:4mm;font-size:11.6pt}
+th,td{text-align:left;padding:2.6mm 3mm;border-bottom:1px solid #dbe4e1}
+th{font-weight:620;background:#edf6f3;color:#21463a}
+.num th:not(:first-child),.num td:not(:first-child){text-align:right}
+.num tr:last-child{font-weight:630}
+small{display:block;color:#586964;margin-top:3mm;font-size:10pt}
+.tips{margin-top:4mm;display:grid;gap:3.2mm}
+.tips div{border-bottom:1px solid #e1e7e4;padding-bottom:3mm}
+.tips b{display:block;font-size:12pt;color:#0b6d50}
+.tips div:last-child{border:0}
+@media print{section{margin:0}}
+</style>
+</head>
+<body>
+<section data-type="产品总览" data-page=".">
+<div class="mast"><img alt="" src="assets/harbor.svg"><div><h1>企坞功能与设置</h1><p>团队 AI 办公工作台 · 模块速查册<br>点击绿色标题查看在线图解。</p></div></div>
+<h2>先看你要去哪里</h2>
+<p><a href="tour/">工作台</a> 集中处理提问、资料、文件和日常任务。<a href="admin/">管理后台</a> 集中设置个人偏好、部门权限、服务和用量。你的账号决定哪些菜单可见。</p>
+<table><tr><th>页码</th><th>功能分区</th><th>常查内容</th></tr>
+<tr><td>02</td><td><a href="ask/">对话与应用</a></td><td>选助手、查记录、看通知</td></tr>
+<tr><td>03</td><td><a href="library/">知识与文件</a></td><td>建库、编写文档、下载成果</td></tr>
+<tr><td>04</td><td><a href="setup/">构建与自动化</a></td><td>配置助手、定时任务、工具箱</td></tr>
+<tr><td>05</td><td><a href="general/">工作台与个人</a></td><td>显示偏好、记忆、凭据</td></tr>
+<tr><td>06</td><td><a href="dashboard/">企业治理</a></td><td>组织、积分、权限、审计</td></tr>
+<tr><td>07</td><td><a href="models/">模型与集成</a></td><td>模型、办公群、网页、应用</td></tr>
+<tr><td>08</td><td><a href="retrieval/">数据与平台</a></td><td>六项引擎设置、运行状态</td></tr></table>
+<div class="result"><b>首次体验</b><div>从<a href="start/">体验入口</a>进入示例公司后，点左上角“返回工作台”。练习只用虚构资料。查看<a href="trial/">演示范围</a>或<a href="examples-guide/">办公示例</a>。</div></div>
+</section>
+<section data-type="工作台 · 对话与应用" data-page="tour">
+<h1>对话、应用和消息</h1><p class="lead">左边切换功能，右上角看进度。不同话题建议分开对话。</p>
+<h2>开始一段对话</h2>
+<ol class="flow">
+<li><div>在<a href="assistants/">应用广场</a>按部门找助手。用星标置顶常用助手，点推荐问题查看内容。</div></li>
+<li><div>点<a href="ask/">新对话</a>。用“资料”选库或文档，临时文件用“附件”。</div></li>
+<li><div>只想了解情况时选问答。需要先看步骤时选规划。涉及写入时看清对象和内容，再<a href="confirm/">决定是否确认</a>。</div></li>
+</ol>
+<h2>查记录和消息</h2>
+<table><tr><th>入口</th><th>位置</th><th>主要用途</th></tr>
+<tr><td><a href="history/">最近对话</a></td><td>侧栏标题列表</td><td>回到上次的话题</td></tr>
+<tr><td><a href="history/">全局搜索</a></td><td>左上角放大镜</td><td>找会话、原件和团队页面</td></tr>
+<tr><td><a href="notifications/">通知与后台任务</a></td><td>顶部铃铛</td><td>看入库和生成进度</td></tr>
+<tr><td><a href="approvals/">待审批</a></td><td>管理员右上角</td><td>核对操作和提额请求</td></tr>
+<tr><td><a href="helper/">企坞小助手</a></td><td>左下角</td><td>了解当前页面的用法</td></tr></table>
+<h2>回答要交给同事时</h2><p>核对原文后，可以<a href="save/">保存为团队文档或问答</a>。只想交付这次的结果，可以<a href="share/">导出或分享</a>，发出前检查可见范围。</p>
+<div class="result"><b>快捷键</b><div>工作台中按 Ctrl + K 搜索，Mac 用 ⌘ K。在手册中按同一组键可以查手册章节。<a href="shortcuts/">更多快捷键</a></div></div>
+</section>
+<section data-type="工作台 · 资料管理" data-page="library">
+<h1>知识库、团队文档和文件中心</h1><p class="lead">同一份报销制度，原件、操作说明和算出的表格分开放。</p>
+<h2>选对资料入口</h2>
+<table><tr><th>模块</th><th>放什么</th><th>常用设置或操作</th></tr>
+<tr><td><a href="library/">知识库</a></td><td>原件、标准问答</td><td>类型、索引、部门范围</td></tr>
+<tr><td><a href="wiki/">团队文档</a></td><td>流程、说明、交接页</td><td>空间、来源、历史版本</td></tr>
+<tr><td><a href="files/">文件中心</a></td><td>助手生成的成果</td><td>按助手和类型筛选、下载</td></tr></table>
+<h2>知识库的四个关键选择</h2>
+<ol class="flow">
+<li><div><b>内容类型</b>　整份制度选文档库，答案已经固定的问题选问答库。</div></li>
+<li><div><b>用途</b>　需要从段落查答案选 RAG 检索。还想整理成团队页面时，再选 Wiki 知识库。</div></li>
+<li><div><b>谁能看</b>　在企业部门权限范围核对实际名单。全员制度和部门内部资料建议分库。</div></li>
+<li><div><b>怎样查</b>　准确编号适合关键词，近义表达适合语义检索。两种都要，先用混合检索。</div></li>
+</ol>
+<h2>从原件到说明页</h2>
+<p><a href="upload/">上传文档</a>后等处理完成，先点“阅读”核对正文。到团队文档新建空间，选定同一来源库。生成后核对目录、流程分支和来源文档。</p>
+<div class="result"><b>同事打不开</b><div>先确认登录的公司和部门，再查库的范围和助手绑定。不要直接改成全员可见。<a href="access/">核对方法</a></div></div>
+</section>
+<section data-type="构建与自动化" data-page="toolbox">
+<h1>助手、定时任务和工具箱</h1><p class="lead">负责人配置共用能力，成员在工作台使用。菜单按角色开放。</p>
+<h2>助手管理</h2><p>部门管理员在<a href="setup/">助手管理</a>新建助手。先写清分工与所属组织，再选资料和技能，补充欢迎语与预设问题。发布前用一个常见问题、一个分界问题和一个资料中没有答案的问题试问。</p>
+<h2>定时任务</h2><p>在<a href="schedule/">新建定时任务</a>中选助手、周期、指令和推送渠道。保存前逐个检查“未来 5 次”的日期，再核实实际接收群。</p>
+<h2>工具箱的五个页面</h2>
+<table><tr><th>页面</th><th>解决什么问题</th><th>重点核对</th></tr>
+<tr><td><a href="skills/">业务技能</a></td><td>让助手复用一套做法</td><td>版本、部门和审批要求</td></tr>
+<tr><td><a href="connectors/">外部连接</a></td><td>调用其他业务服务</td><td>工具范围和身份归属</td></tr>
+<tr><td><a href="datasources/">数据查询</a></td><td>读取实时业务数据</td><td>允许的表、行数与超时</td></tr>
+<tr><td><a href="evaluation/">效果评测</a></td><td>对比修改前后的回答</td><td>测试身份与判断标准</td></tr>
+<tr><td><a href="commands/">常用指令</a></td><td>重复使用固定要求</td><td>触发词、模板、关联资料</td></tr></table>
+<div class="result"><b>看日志</b><div>任务执行成功和群消息送达要分别检查。演示站支持手动试跑，不会向真实办公群发消息。</div></div>
+</section>
+<section data-type="管理后台 · 工作台与个人" data-page="general">
+<h1>自己的偏好和全员的设置</h1><p class="lead">从左上角“管理后台”进入。先确认是改自己的页面，还是影响整个团队。</p>
+<h2>常规与模块显示</h2>
+<p>在<a href="general/">界面偏好与导航显示</a>切换语言，选择新对话、应用广场或知识库作为默认首页。语言切换保留原文。侧栏开关只改变入口显示。</p>
+<figure><img alt="首页与导航显示设置" src="assets/shots/section-general.jpg"><figcaption>可选模块取决于你的角色。需要调整权限时请联系管理员。</figcaption></figure>
+<h2>我的长期记忆</h2><p>在<a href="preferences/">我的长期记忆</a>新增一条协作偏好，例如“周报先写结果，再按负责人列待办”。确认状态为“生效中”，用新对话检查。暂停可改为“已忽略”。</p>
+<h2>企业设置与凭据</h2><p>企业品牌、顶部公告和注册开关会影响其他人。服务凭据由超级管理员在<a href="vault/">凭据保险库</a>统一维护。不要把密码或业务密钥放进个人记忆。</p>
+<div class="result"><b>额度不足</b><div>先看本月个人额度，按需“申请临时提额”。体验站的剩余次数单独计算。</div></div>
+</section>
+<section data-type="管理后台 · 企业治理" data-page="dashboard">
+<h1>从团队指标查到具体记录</h1><p class="lead">部门管理员和超级管理员按授权范围查看和维护。导出、发布前复核接收人。</p>
+<h2>经营驾驶舱</h2>
+<p><a href="dashboard/">经营驾驶舱</a>汇总消耗、活跃人数、回答满意度与安全情况。比较前先统一部门和统计时间，别把近 14 天趋势和 30 天累计数混在一起。</p>
+<figure><img src="assets/shots/section-dashboard.jpg" alt="驾驶舱指标"><figcaption>演示数据只体现页面读法。查真实数据请进入本公司的工作区。</figcaption></figure>
+<h2>日常管理从哪里改</h2>
+<div class="tips">
+<div><b><a href="organization/">组织与三端账号</a></b>新增员工前查重。核对所属部门、角色和额度，再按本人身份绑定飞书、钉钉和企业微信。调岗时复核新旧权限。</div>
+<div><b><a href="usage/">计费与企业积分</a></b>分开看企业余额、部门额度和个人用量。对账查消耗明细，调额先复核名单。</div>
+<div><b><a href="security/">安全与权限策略</a></b>核对操作确认、脱敏和记忆规则。变更前记录原配置。</div>
+<div><b><a href="audit/">对话追踪与审计</a></b>查一次提问选单轮对话，查连续任务选任务会话，查配置变更选企业安全审计日志。先按时间和助手缩小范围。</div></div>
+<div class="result"><b>有人说回答慢</b><div>首字响应耗时看多久开始回答，总耗时看多久完成。按时间找到那一轮后再看具体原因。</div></div>
+</section>
+<section data-type="管理后台 · 模型服务与发布集成" data-page="channels">
+<h1>模型、办公群和业务应用</h1><p class="lead">模型决定助手怎样理解和回答，渠道决定从哪里进入以及谁来响应。</p>
+<h2>模型管理</h2><p>在<a href="models/">模型管理</a>核对用途、默认标记、已绑定的助手和部门策略。对话模型负责回答，向量模型帮忙找相似内容，精排模型把相关段落放到前面。读图还需要相应的视觉能力。</p>
+<figure><img src="assets/shots/section-models.jpg" alt="添加模型与部门策略"><figcaption>改默认模型前，先确认哪些助手和定时任务会跟着变化。</figcaption></figure>
+<h2>按使用场景选入口</h2>
+<table><tr><th>场景</th><th>功能入口</th><th>检查重点</th></tr>
+<tr><td>在群里提问</td><td><a href="channels/">三端 IM 接入</a></td><td>默认助手、版本、员工绑定</td></tr>
+<tr><td>群里收日报</td><td><a href="schedule/">任务推送渠道</a></td><td>接收群、执行和送达记录</td></tr>
+<tr><td>门户问答窗口</td><td><a href="channels/">网页嵌入</a></td><td>锁定的助手、调用限制</td></tr>
+<tr><td>让应用使用企坞</td><td><a href="gateway/">API 与 MCP 服务</a></td><td>身份、使用范围、有效期</td></tr>
+<tr><td>让助手查外部系统</td><td><a href="connectors/">工具箱 · 外部连接</a></td><td>可用工具、部门、审批要求</td></tr></table>
+<h2>怎样验收</h2><p>先在获准的测试环境执行。用同一身份和同一问题分别从工作台、目标群或网页提问，核对助手、引用和可见范围。群推送另查送达情况。</p>
+<div class="result"><b>正式启用前</b><div>演示站不会验证真实服务连通情况。群里无法提问，先查<a href="groups/">账号和群用途</a>。</div></div>
+</section>
+<section data-type="管理后台 · 数据与引擎、平台状态" data-page="status">
+<h1>资料怎样读、怎样找、存在哪</h1><p class="lead">以下六项由超级管理员维护。单个文件出问题时，先查该文件和所属知识库。</p>
+<h2>按问题找到对应设置</h2>
+<table><tr><th>模块</th><th>什么时候看</th><th>重点核对</th></tr>
+<tr><td><a href="retrieval/">检索与图谱引擎</a></td><td>需要关联多份资料</td><td>抽取模式、深度、混合检索</td></tr>
+<tr><td><a href="parser/">解析引擎</a></td><td>扫描件没有文字</td><td>识别服务和文件类型</td></tr>
+<tr><td><a href="storage/">存储引擎</a></td><td>历史文件无法下载</td><td>原位置、容量、迁移状态</td></tr>
+<tr><td><a href="sandbox/">沙箱配置</a></td><td>处理报表时中断</td><td>资源上限、闲置回收时间</td></tr>
+<tr><td><a href="network/">网络搜索</a></td><td>助手需要查公开资料</td><td>服务、条数、屏蔽网站</td></tr>
+<tr><td><a href="wiki-engine/">Wiki 引擎</a></td><td>自动文档太简略</td><td>默认详略、流程图</td></tr></table>
+<h2>版本与系统状态</h2>
+<p>打开<a href="status/">版本与系统状态</a>查看当前版本和服务健康状态。先刷新，再核对出现问题的那一个服务。</p>
+<figure><img src="assets/shots/section-status.jpg" alt="版本与平台健康信息"><figcaption>图中是体验站的版本示例，实际以自己正在使用的系统为准。</figcaption></figure>
+<h2>怎样反馈问题</h2>
+<p>记下时间、页面和角色，再写清点了什么、预期和实际结果。使用虚构资料重复一次，去掉个人和业务信息后交给维护人员。</p>
+<div class="result"><b>继续查阅</b><div><a href="./">全部模块</a>　<a href="admin/">管理后台总览</a>　<a href="faq/">常见问题</a></div></div>
+</section>
+<script>
+const root='https://corpdock.43-153-62-27.sslip.io:80/docs/'
+const pages=document.querySelectorAll('section')
+pages.forEach((page,i)=>{
+  const top=document.createElement('header')
+  top.innerHTML='<b><img alt="" src="assets/mark.svg">企坞 CorpDock</b><span>'+page.dataset.type+'</span>'
+  page.prepend(top)
+  const bottom=document.createElement('footer')
+  bottom.innerHTML='<a href="'+page.dataset.page+'/">打开本页在线图解</a><span>0'+(i+1)+' / 0'+pages.length+'</span>'
+  page.append(bottom)
+})
+document.querySelectorAll('a').forEach(link=>link.href=new URL(link.getAttribute('href'),root).href)
+</script>
+</body>
+</html>

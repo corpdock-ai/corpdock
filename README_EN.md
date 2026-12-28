@@ -1,4 +1,4 @@
-> **[Try the CorpDock admin console →](https://corpdock.43-153-62-27.sslip.io:80/)**<br>
+> **[Try the CorpDock admin console →](https://corpdock.43-153-62-27.sslip.io:80/)** · [User guide in Chinese](https://corpdock.43-153-62-27.sslip.io:80/docs/) · [Quick guide PDF in Chinese](https://corpdock.43-153-62-27.sslip.io:80/docs/quick.pdf)<br>
 > Enter a phone number or WeChat ID. Your name is optional. Select **Start free trial** to create a trial account and open the dashboard.<br>
 > No username, password, or verification code is required. You can skip **Admin sign-in**.<br>
 > The 7-day trial includes 20 sample replies. Use sample data only. Keep real API keys and confidential files out of the demo.
