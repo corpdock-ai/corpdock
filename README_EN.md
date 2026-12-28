@@ -139,11 +139,9 @@ Open **[http://localhost:3000](http://localhost:3000)** → **Settings → Model
 
 For full architecture, 34 built-in tools, API reference, and pluggable driver guides, see [ARCHITECTURE.md](./ARCHITECTURE.md), [docs/TOOLS.md](./docs/TOOLS.md), [docs/API.md](./docs/API.md), and the [Chinese README](./README.md).
 
-## `corpdock-ai` Open Source Ecosystem
+## Star History
 
-- **[CorpDock (企坞)](https://github.com/corpdock-ai/corpdock)** — Lightweight self-hosted enterprise AI Agent workbench (`Go 1.26` · `React 19` · `pgvector` · `Docker Sandbox` · `MCP`)
-- **[DockBridge (坞桥)](https://github.com/corpdock-ai/dockbridge)** — 100% open-source, zero-hook Android Accessibility IM Gateway (`Native Kotlin` · `Go WebSocket Hub` · `WeCom`)
-- **[tencent-fde-tccp-prep](https://github.com/corpdock-ai/tencent-fde-tccp-prep)** — Open-source exam prep & mock testing platform for Tencent Cloud FDE / TCCP AI Certification (`React` · `Node.js 22` · `SQLite`)
+[![CorpDock GitHub star history](https://api.star-history.com/svg?repos=corpdock-ai/corpdock&type=Date)](https://www.star-history.com/#corpdock-ai/corpdock&Date)
 
 ## Contributing
 
